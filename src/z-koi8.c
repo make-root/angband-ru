@@ -1,0 +1,409 @@
+/* File: z-koi8.c */
+
+/*
+ * Purpose: KOI8-R and Unicode -- the tables, conversion of strings
+ * between KOI8-R and UTF-8, and the character classes and case of
+ * KOI8-R.  See "z-koi8.h".
+ *
+ * Written for the UTF-8 version of the Russian translation.  It may be
+ * copied and distributed on the same terms as the rest of the game.
+ */
+
+#include "z-koi8.h"
+
+
+/*
+ * The Unicode code points of the KOI8-R bytes 0x80-0xFF (RFC 1489).
+ * The bytes 0x00-0x7F are ASCII.
+ */
+static const u16b koi8_high_ucs[128] =
+{
+	0x2500, 0x2502, 0x250C, 0x2510, 0x2514, 0x2518, 0x251C, 0x2524,	/* 80-87 */
+	0x252C, 0x2534, 0x253C, 0x2580, 0x2584, 0x2588, 0x258C, 0x2590,	/* 88-8F */
+	0x2591, 0x2592, 0x2593, 0x2320, 0x25A0, 0x2219, 0x221A, 0x2248,	/* 90-97 */
+	0x2264, 0x2265, 0x00A0, 0x2321, 0x00B0, 0x00B2, 0x00B7, 0x00F7,	/* 98-9F */
+	0x2550, 0x2551, 0x2552, 0x0451, 0x2553, 0x2554, 0x2555, 0x2556,	/* A0-A7 */
+	0x2557, 0x2558, 0x2559, 0x255A, 0x255B, 0x255C, 0x255D, 0x255E,	/* A8-AF */
+	0x255F, 0x2560, 0x2561, 0x0401, 0x2562, 0x2563, 0x2564, 0x2565,	/* B0-B7 */
+	0x2566, 0x2567, 0x2568, 0x2569, 0x256A, 0x256B, 0x256C, 0x00A9,	/* B8-BF */
+	0x044E, 0x0430, 0x0431, 0x0446, 0x0434, 0x0435, 0x0444, 0x0433,	/* C0-C7 */
+	0x0445, 0x0438, 0x0439, 0x043A, 0x043B, 0x043C, 0x043D, 0x043E,	/* C8-CF */
+	0x043F, 0x044F, 0x0440, 0x0441, 0x0442, 0x0443, 0x0436, 0x0432,	/* D0-D7 */
+	0x044C, 0x044B, 0x0437, 0x0448, 0x044D, 0x0449, 0x0447, 0x044A,	/* D8-DF */
+	0x042E, 0x0410, 0x0411, 0x0426, 0x0414, 0x0415, 0x0424, 0x0413,	/* E0-E7 */
+	0x0425, 0x0418, 0x0419, 0x041A, 0x041B, 0x041C, 0x041D, 0x041E,	/* E8-EF */
+	0x041F, 0x042F, 0x0420, 0x0421, 0x0422, 0x0423, 0x0416, 0x0412,	/* F0-F7 */
+	0x042C, 0x042B, 0x0417, 0x0428, 0x042D, 0x0429, 0x0427, 0x042A	/* F8-FF */
+};
+
+
+/*
+ * The same 128 characters sorted by code point, for the binary search
+ * of ucs_to_koi8().
+ */
+typedef struct ucs_koi8_pair ucs_koi8_pair;
+
+struct ucs_koi8_pair
+{
+	u16b ucs;
+	byte koi8;
+};
+
+#define UCS_KOI8_N	128
+
+static const ucs_koi8_pair ucs_koi8_high[UCS_KOI8_N] =
+{
+	{ 0x00A0, 0x9A }, { 0x00A9, 0xBF }, { 0x00B0, 0x9C }, { 0x00B2, 0x9D },
+	{ 0x00B7, 0x9E }, { 0x00F7, 0x9F }, { 0x0401, 0xB3 }, { 0x0410, 0xE1 },
+	{ 0x0411, 0xE2 }, { 0x0412, 0xF7 }, { 0x0413, 0xE7 }, { 0x0414, 0xE4 },
+	{ 0x0415, 0xE5 }, { 0x0416, 0xF6 }, { 0x0417, 0xFA }, { 0x0418, 0xE9 },
+	{ 0x0419, 0xEA }, { 0x041A, 0xEB }, { 0x041B, 0xEC }, { 0x041C, 0xED },
+	{ 0x041D, 0xEE }, { 0x041E, 0xEF }, { 0x041F, 0xF0 }, { 0x0420, 0xF2 },
+	{ 0x0421, 0xF3 }, { 0x0422, 0xF4 }, { 0x0423, 0xF5 }, { 0x0424, 0xE6 },
+	{ 0x0425, 0xE8 }, { 0x0426, 0xE3 }, { 0x0427, 0xFE }, { 0x0428, 0xFB },
+	{ 0x0429, 0xFD }, { 0x042A, 0xFF }, { 0x042B, 0xF9 }, { 0x042C, 0xF8 },
+	{ 0x042D, 0xFC }, { 0x042E, 0xE0 }, { 0x042F, 0xF1 }, { 0x0430, 0xC1 },
+	{ 0x0431, 0xC2 }, { 0x0432, 0xD7 }, { 0x0433, 0xC7 }, { 0x0434, 0xC4 },
+	{ 0x0435, 0xC5 }, { 0x0436, 0xD6 }, { 0x0437, 0xDA }, { 0x0438, 0xC9 },
+	{ 0x0439, 0xCA }, { 0x043A, 0xCB }, { 0x043B, 0xCC }, { 0x043C, 0xCD },
+	{ 0x043D, 0xCE }, { 0x043E, 0xCF }, { 0x043F, 0xD0 }, { 0x0440, 0xD2 },
+	{ 0x0441, 0xD3 }, { 0x0442, 0xD4 }, { 0x0443, 0xD5 }, { 0x0444, 0xC6 },
+	{ 0x0445, 0xC8 }, { 0x0446, 0xC3 }, { 0x0447, 0xDE }, { 0x0448, 0xDB },
+	{ 0x0449, 0xDD }, { 0x044A, 0xDF }, { 0x044B, 0xD9 }, { 0x044C, 0xD8 },
+	{ 0x044D, 0xDC }, { 0x044E, 0xC0 }, { 0x044F, 0xD1 }, { 0x0451, 0xA3 },
+	{ 0x2219, 0x95 }, { 0x221A, 0x96 }, { 0x2248, 0x97 }, { 0x2264, 0x98 },
+	{ 0x2265, 0x99 }, { 0x2320, 0x93 }, { 0x2321, 0x9B }, { 0x2500, 0x80 },
+	{ 0x2502, 0x81 }, { 0x250C, 0x82 }, { 0x2510, 0x83 }, { 0x2514, 0x84 },
+	{ 0x2518, 0x85 }, { 0x251C, 0x86 }, { 0x2524, 0x87 }, { 0x252C, 0x88 },
+	{ 0x2534, 0x89 }, { 0x253C, 0x8A }, { 0x2550, 0xA0 }, { 0x2551, 0xA1 },
+	{ 0x2552, 0xA2 }, { 0x2553, 0xA4 }, { 0x2554, 0xA5 }, { 0x2555, 0xA6 },
+	{ 0x2556, 0xA7 }, { 0x2557, 0xA8 }, { 0x2558, 0xA9 }, { 0x2559, 0xAA },
+	{ 0x255A, 0xAB }, { 0x255B, 0xAC }, { 0x255C, 0xAD }, { 0x255D, 0xAE },
+	{ 0x255E, 0xAF }, { 0x255F, 0xB0 }, { 0x2560, 0xB1 }, { 0x2561, 0xB2 },
+	{ 0x2562, 0xB4 }, { 0x2563, 0xB5 }, { 0x2564, 0xB6 }, { 0x2565, 0xB7 },
+	{ 0x2566, 0xB8 }, { 0x2567, 0xB9 }, { 0x2568, 0xBA }, { 0x2569, 0xBB },
+	{ 0x256A, 0xBC }, { 0x256B, 0xBD }, { 0x256C, 0xBE }, { 0x2580, 0x8B },
+	{ 0x2584, 0x8C }, { 0x2588, 0x8D }, { 0x258C, 0x8E }, { 0x2590, 0x8F },
+	{ 0x2591, 0x90 }, { 0x2592, 0x91 }, { 0x2593, 0x92 }, { 0x25A0, 0x94 }
+};
+
+
+/*
+ * What utf8_decode() returns for bytes that are not valid UTF-8.  It is
+ * not a code point, so ucs_to_koi8_fallback() makes it '?'.
+ */
+#define UCS_INVALID	0xFFFFFFFFUL
+
+
+/*
+ * The Unicode code point of a KOI8-R byte
+ */
+u32b koi8_to_ucs(byte c)
+{
+	/* ASCII */
+	if (c < 0x80) return (c);
+
+	return (koi8_high_ucs[c - 0x80]);
+}
+
+
+/*
+ * The KOI8-R byte of a Unicode code point, or -1
+ */
+int ucs_to_koi8(u32b u)
+{
+	int lo = 0;
+	int hi = UCS_KOI8_N - 1;
+
+	/* ASCII */
+	if (u < 0x80) return ((int)u);
+
+	/* Binary search */
+	while (lo <= hi)
+	{
+		int mid = (lo + hi) / 2;
+
+		if (u < ucs_koi8_high[mid].ucs) hi = mid - 1;
+		else if (u > ucs_koi8_high[mid].ucs) lo = mid + 1;
+		else return (ucs_koi8_high[mid].koi8);
+	}
+
+	/* Not in KOI8-R */
+	return (-1);
+}
+
+
+/*
+ * The KOI8-R byte of a Unicode code point, or a similar character
+ */
+byte ucs_to_koi8_fallback(u32b u)
+{
+	int c = ucs_to_koi8(u);
+
+	/* In KOI8-R */
+	if (c >= 0) return ((byte)c);
+
+	switch (u)
+	{
+		/* Double quotation marks */
+		case 0x00AB:
+		case 0x00BB:
+		case 0x201E:
+		case 0x201C:
+		case 0x201D:
+			return ('"');
+
+		/* Single quotation marks */
+		case 0x2018:
+		case 0x2019:
+			return ('\'');
+
+		/* Em dash, en dash */
+		case 0x2014:
+		case 0x2013:
+			return ('-');
+
+		/* Numero sign */
+		case 0x2116:
+			return ('N');
+	}
+
+	/* Anything else */
+	return ('?');
+}
+
+
+/*
+ * Decode the UTF-8 character at *sp, and advance *sp past it.
+ *
+ * Return its code point, or UCS_INVALID for bytes that are not valid
+ * UTF-8.  Then *sp is advanced past one "maximal subpart" (the longest
+ * start of a valid sequence, or else one byte), so the next call starts
+ * at the first byte that does not fit.  It may be the final '\0'.
+ *
+ * The valid sequences are those of table 3-7 of the Unicode standard:
+ * the range of the second byte depends on the first one, which rules
+ * out overlong forms, surrogates and code points above U+10FFFF.
+ */
+static u32b utf8_decode(const byte **sp)
+{
+	const byte *s = *sp;
+	u32b u = *s++;
+	byte lo = 0x80, hi = 0xBF;
+	int n;
+
+	/* ASCII */
+	if (u < 0x80)
+	{
+		*sp = s;
+		return (u);
+	}
+
+	/*
+	 * The first byte: how many bytes follow, the bits of the code point,
+	 * the range of the second byte
+	 */
+	if ((u >= 0xC2) && (u <= 0xDF))
+	{
+		n = 1;
+		u &= 0x1F;
+	}
+	else if ((u >= 0xE0) && (u <= 0xEF))
+	{
+		n = 2;
+		if (u == 0xE0) lo = 0xA0;
+		if (u == 0xED) hi = 0x9F;
+		u &= 0x0F;
+	}
+	else if ((u >= 0xF0) && (u <= 0xF4))
+	{
+		n = 3;
+		if (u == 0xF0) lo = 0x90;
+		if (u == 0xF4) hi = 0x8F;
+		u &= 0x07;
+	}
+	else
+	{
+		/* 0x80-0xC1, 0xF5-0xFF never start a character */
+		*sp = s;
+		return (UCS_INVALID);
+	}
+
+	/* The continuation bytes */
+	while (n--)
+	{
+		/* Cut short: the bytes so far are one invalid character */
+		if ((*s < lo) || (*s > hi))
+		{
+			*sp = s;
+			return (UCS_INVALID);
+		}
+
+		u = (u << 6) | (*s++ & 0x3F);
+
+		/* The other bytes may be any continuation byte */
+		lo = 0x80;
+		hi = 0xBF;
+	}
+
+	*sp = s;
+	return (u);
+}
+
+
+/*
+ * Encode the code point u, below U+10000, in UTF-8 into buf.  Return the
+ * number of bytes (1-3).  All the characters of KOI8-R are below
+ * U+10000.
+ */
+static size_t utf8_encode(byte *buf, u32b u)
+{
+	if (u < 0x80)
+	{
+		buf[0] = (byte)u;
+		return (1);
+	}
+
+	if (u < 0x800)
+	{
+		buf[0] = (byte)(0xC0 | (u >> 6));
+		buf[1] = (byte)(0x80 | (u & 0x3F));
+		return (2);
+	}
+
+	buf[0] = (byte)(0xE0 | (u >> 12));
+	buf[1] = (byte)(0x80 | ((u >> 6) & 0x3F));
+	buf[2] = (byte)(0x80 | (u & 0x3F));
+	return (3);
+}
+
+
+/*
+ * Convert a UTF-8 string to KOI8-R
+ */
+size_t koi8_from_utf8(char *dst, size_t size, cptr src)
+{
+	const byte *s = (const byte *)src;
+	size_t len = 0;
+
+	/*
+	 * Every character gives one byte, and it takes at least one byte of
+	 * the text, so in place the result never overtakes the text.
+	 */
+	while (*s)
+	{
+		byte c = ucs_to_koi8_fallback(utf8_decode(&s));
+
+		/* Leave room for the final '\0' */
+		if (len + 1 < size) dst[len] = (char)c;
+
+		len++;
+	}
+
+	/* Terminate */
+	if (size) dst[(len < size) ? len : size - 1] = '\0';
+
+	return (len);
+}
+
+
+/*
+ * Convert a KOI8-R string to UTF-8
+ */
+size_t koi8_to_utf8(char *dst, size_t size, cptr src)
+{
+	const byte *s = (const byte *)src;
+	size_t len = 0;
+	size_t used = 0;
+	bool cut = FALSE;
+
+	for (; *s; s++)
+	{
+		byte buf[KOI8_UTF8_MAX];
+		size_t n = utf8_encode(buf, koi8_to_ucs(*s));
+
+		/* The whole character and the final '\0' fit */
+		if (!cut && (used + n < size))
+		{
+			memcpy(dst + used, buf, n);
+			used += n;
+		}
+
+		/* Write nothing more */
+		else
+		{
+			cut = TRUE;
+		}
+
+		len += n;
+	}
+
+	/* Terminate */
+	if (size) dst[used] = '\0';
+
+	return (len);
+}
+
+
+/*
+ * Character classes and case.  See "z-koi8.h".
+ */
+
+bool koi8_isupper(int c)
+{
+	c &= 0xFF;
+
+	return (((c >= 'A') && (c <= 'Z')) || (c >= 0xE0) || (c == 0xB3));
+}
+
+bool koi8_islower(int c)
+{
+	c &= 0xFF;
+
+	return (((c >= 'a') && (c <= 'z')) ||
+	        ((c >= 0xC0) && (c <= 0xDF)) || (c == 0xA3));
+}
+
+bool koi8_isalpha(int c)
+{
+	return (koi8_isupper(c) || koi8_islower(c));
+}
+
+bool koi8_isprint(int c)
+{
+	c &= 0xFF;
+
+	return (((c >= 0x20) && (c <= 0x7E)) || (c >= 0x80));
+}
+
+int koi8_toupper(int c)
+{
+	c &= 0xFF;
+
+	if ((c >= 'a') && (c <= 'z')) return (c - 'a' + 'A');
+	if ((c >= 0xC0) && (c <= 0xDF)) return (c + 0x20);
+	if (c == 0xA3) return (0xB3);
+
+	return (c);
+}
+
+int koi8_tolower(int c)
+{
+	c &= 0xFF;
+
+	if ((c >= 'A') && (c <= 'Z')) return (c - 'A' + 'a');
+	if (c >= 0xE0) return (c - 0x20);
+	if (c == 0xB3) return (0xA3);
+
+	return (c);
+}
+
+int koi8_letter_index(int c)
+{
+	c &= 0xFF;
+
+	/* 0xC0-0xDF and 0xE0-0xFF: the low 5 bits */
+	if (c >= 0xC0) return (c & 0x1F);
+
+	return (-1);
+}

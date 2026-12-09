@@ -19,7 +19,7 @@ angband_LDADD = lua/liblua.a @ANGBAND_OBJS@
 angband_DEPENDENCIES = lua/liblua.a @ANGBAND_OBJS@
 
 angband_SOURCES = \
-  z-util.c z-virt.c z-form.c z-rand.c z-term.c \
+  z-util.c z-virt.c z-form.c z-rand.c z-term.c z-koi8.c \
   variable.c tables.c util.c cave.c \
   object1.c object2.c monster1.c monster2.c \
   xtra1.c xtra2.c spells1.c spells2.c \
@@ -33,7 +33,7 @@ angband_SOURCES = \
   angband.h config.h defines.h externs.h h-basic.h \
   h-config.h h-define.h h-system.h h-type.h init.h \
   types.h z-form.h z-rand.h z-term.h z-util.h \
-  z-virt.h main.h \
+  z-virt.h z-koi8.h main.h \
   script.c script.h \
   l-monst.c l-object.c l-player.c l-random.c l-ui.c l-misc.c l-spell.c \
   use-obj.c x-spell.c \

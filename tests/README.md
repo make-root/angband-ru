@@ -9,6 +9,7 @@ on macOS and Linux.
 | `tests/ptyrun.py` | runs the game in a pseudo-terminal on a temporary copy of `lib/`, sends keys, looks for expected text |
 | `tests/compare-raw.sh` | compares the data caches `lib/data/*.raw` with the reference copies in `tests/ref-raw/`, except the pointers in the file headers |
 | `tests/compare-asm.sh` | compares the assembly code of the UTF-8 C sources with that of the KOI8-R sources of a git revision |
+| `tests/unit/run.sh` | builds and runs the unit tests of C modules of the game, `tests/unit/test_*.c` |
 | `tests/birth-keys.txt` | keys for `ptyrun.py` that create a character, save the game and quit |
 | `tests/ref-raw/`, `tests/ref-save/` | reference data from the unmodified game (see "Reference data") |
 | `tests/linux/run.sh` | builds the game in a Linux container and runs tests there (see "Linux container") |
@@ -319,6 +320,74 @@ tests/linux/run.sh 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory \
 ```
 
 
+## tests/unit/run.sh
+
+```
+tests/unit/run.sh
+```
+
+Builds and runs the unit tests.  A unit test is a C program,
+`tests/unit/test_NAME.c`, built together with the files of `src/` that
+it tests: the list `TESTS` at the top of the script names them.  There
+is no need to configure or build the game first.
+
+| Program | What it tests |
+|---|---|
+| `test_koi8` | `src/z-koi8.c`: the KOI8-R table against `iconv(3)`; all 256 bytes through UTF-8 and back; `ucs_to_koi8()` of every code point; the replacements of characters that KOI8-R does not have; the case of the 33 Russian letters; the classes and the case of all 256 bytes; `koi8_letter_index()`; every valid UTF-8 character; bad UTF-8; results cut to the size of the buffer; conversion in place |
+
+- The programs are compiled the way make compiles the game in `src/`:
+  with GCC and `-finput-charset=UTF-8 -fexec-charset=KOI8-R` (see
+  `BUILDING.md`).  The script first checks, as `configure` does, that
+  with these options the UTF-8 letter U+0430 becomes the KOI8-R byte
+  0xC1.
+- `CC` names the compiler: `gcc-16` by default if there is one (GCC
+  from Homebrew on macOS), otherwise `gcc`, so on Linux nothing needs to
+  be set.  `CFLAGS` are `-O2 -g -Wall -Wextra` by default.
+- `test_koi8` compares with `iconv(3)`.  It is in the C library on Linux
+  (glibc) and in libiconv on macOS; the script finds out whether the
+  programs need `-liconv`.
+- Everything is built in a temporary directory (in `$TMPDIR`, default
+  `/tmp`), which is removed at the end; the tree is not changed.
+- A test program prints `ok` or `FAILED` for every test function, with
+  the number of checks, and every failed check (the first 20 of each
+  test function) with its line in the source of the test.  A run takes
+  a few seconds.
+
+| Exit status | Meaning |
+|---|---|
+| 0 | every test program passed |
+| 1 | some test program failed |
+| 2 | usage error; the compiler is not found or does not take the character set options; a test program could not be built |
+
+In the Linux container: `tests/linux/run.sh tests/unit/run.sh` (add
+`smoke` for the smoke test too).
+
+### Text in the tests
+
+The tests are compiled with `-fexec-charset=KOI8-R`, so a character in
+a string or character constant becomes KOI8-R bytes, and GCC on macOS
+quietly puts ASCII in place of a character that KOI8-R does not have
+(`<<` for «, see `BUILDING.md`).  A test of such characters would then
+test the wrong input.  So write the bytes above 0x7F of test data as
+`\x` escapes: the compiler takes an escape as the byte it names,
+whatever `-fexec-charset` says.  `test_koi8.c` is plain ASCII, and it
+compiles to the same code with and without the character set options.
+A `\x` escape takes all the hex digits that follow it, so end the
+literal after the escape when a hex digit comes next: `"\xD0\x96" "A"`.
+
+### iconv on macOS
+
+The iconv of macOS does not fail on a character that the target
+character set does not have.  It puts a similar character in its place
+and reports the conversion as reversible: U+00A1 becomes `!` in KOI8-R,
+U+2014 becomes `-`, « becomes `<<`, and `iconv()` returns 0.  (This is
+the iconv that GCC uses for `-fexec-charset`.)  So `test_koi8` asks
+iconv only about the 256 characters that KOI8-R has, in both
+directions.  For all other code points it checks that `ucs_to_koi8()`
+gives -1: KOI8-R has a character only if it is in the table, and the
+table is checked against iconv.  Found in task T2.1.
+
+
 ## Reference data
 
 Made by task T0.3 from the unmodified game: the KOI8-R sources and `lib/`
@@ -556,6 +625,7 @@ the build 16, `smoke_birth` 18, `smoke_save` 10.
 ```
 tests/linux/run.sh                      # build, then the smoke test
 tests/linux/run.sh --out ~/linux-run    # the same, and keep $OUT
+tests/linux/run.sh tests/unit/run.sh smoke   # unit tests, smoke test
 tests/linux/run.sh smoke 'grep -c warning: "$OUT/build.log"'
 ```
 

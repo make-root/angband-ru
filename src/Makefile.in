@@ -106,23 +106,23 @@ am__installdirs = "$(DESTDIR)$(bindir)"
 PROGRAMS = $(bin_PROGRAMS)
 am_angband_OBJECTS = z-util.$(OBJEXT) z-virt.$(OBJEXT) \
 	z-form.$(OBJEXT) z-rand.$(OBJEXT) z-term.$(OBJEXT) \
-	variable.$(OBJEXT) tables.$(OBJEXT) util.$(OBJEXT) \
-	cave.$(OBJEXT) object1.$(OBJEXT) object2.$(OBJEXT) \
-	monster1.$(OBJEXT) monster2.$(OBJEXT) xtra1.$(OBJEXT) \
-	xtra2.$(OBJEXT) spells1.$(OBJEXT) spells2.$(OBJEXT) \
-	melee1.$(OBJEXT) melee2.$(OBJEXT) save.$(OBJEXT) \
-	files.$(OBJEXT) cmd1.$(OBJEXT) cmd2.$(OBJEXT) cmd3.$(OBJEXT) \
-	cmd4.$(OBJEXT) cmd5.$(OBJEXT) cmd6.$(OBJEXT) store.$(OBJEXT) \
-	birth.$(OBJEXT) load.$(OBJEXT) wizard1.$(OBJEXT) \
-	wizard2.$(OBJEXT) main-cap.$(OBJEXT) main-gcu.$(OBJEXT) \
-	main-x11.$(OBJEXT) main-xaw.$(OBJEXT) main.$(OBJEXT) \
-	main-win.$(OBJEXT) main-xpj.$(OBJEXT) main-vcs.$(OBJEXT) \
-	main-gtk.$(OBJEXT) generate.$(OBJEXT) dungeon.$(OBJEXT) \
-	init1.$(OBJEXT) init2.$(OBJEXT) randart.$(OBJEXT) \
-	script.$(OBJEXT) l-monst.$(OBJEXT) l-object.$(OBJEXT) \
-	l-player.$(OBJEXT) l-random.$(OBJEXT) l-ui.$(OBJEXT) \
-	l-misc.$(OBJEXT) l-spell.$(OBJEXT) use-obj.$(OBJEXT) \
-	x-spell.$(OBJEXT) obj-info.$(OBJEXT)
+	z-koi8.$(OBJEXT) variable.$(OBJEXT) tables.$(OBJEXT) \
+	util.$(OBJEXT) cave.$(OBJEXT) object1.$(OBJEXT) \
+	object2.$(OBJEXT) monster1.$(OBJEXT) monster2.$(OBJEXT) \
+	xtra1.$(OBJEXT) xtra2.$(OBJEXT) spells1.$(OBJEXT) \
+	spells2.$(OBJEXT) melee1.$(OBJEXT) melee2.$(OBJEXT) \
+	save.$(OBJEXT) files.$(OBJEXT) cmd1.$(OBJEXT) cmd2.$(OBJEXT) \
+	cmd3.$(OBJEXT) cmd4.$(OBJEXT) cmd5.$(OBJEXT) cmd6.$(OBJEXT) \
+	store.$(OBJEXT) birth.$(OBJEXT) load.$(OBJEXT) \
+	wizard1.$(OBJEXT) wizard2.$(OBJEXT) main-cap.$(OBJEXT) \
+	main-gcu.$(OBJEXT) main-x11.$(OBJEXT) main-xaw.$(OBJEXT) \
+	main.$(OBJEXT) main-win.$(OBJEXT) main-xpj.$(OBJEXT) \
+	main-vcs.$(OBJEXT) main-gtk.$(OBJEXT) generate.$(OBJEXT) \
+	dungeon.$(OBJEXT) init1.$(OBJEXT) init2.$(OBJEXT) \
+	randart.$(OBJEXT) script.$(OBJEXT) l-monst.$(OBJEXT) \
+	l-object.$(OBJEXT) l-player.$(OBJEXT) l-random.$(OBJEXT) \
+	l-ui.$(OBJEXT) l-misc.$(OBJEXT) l-spell.$(OBJEXT) \
+	use-obj.$(OBJEXT) x-spell.$(OBJEXT) obj-info.$(OBJEXT)
 angband_OBJECTS = $(am_angband_OBJECTS)
 AM_V_P = $(am__v_P_@AM_V@)
 am__v_P_ = $(am__v_P_@AM_DEFAULT_V@)
@@ -170,9 +170,9 @@ am__depfiles_remade = ./$(DEPDIR)/birth.Po ./$(DEPDIR)/cave.Po \
 	./$(DEPDIR)/variable.Po ./$(DEPDIR)/wizard1.Po \
 	./$(DEPDIR)/wizard2.Po ./$(DEPDIR)/x-spell.Po \
 	./$(DEPDIR)/xtra1.Po ./$(DEPDIR)/xtra2.Po \
-	./$(DEPDIR)/z-form.Po ./$(DEPDIR)/z-rand.Po \
-	./$(DEPDIR)/z-term.Po ./$(DEPDIR)/z-util.Po \
-	./$(DEPDIR)/z-virt.Po
+	./$(DEPDIR)/z-form.Po ./$(DEPDIR)/z-koi8.Po \
+	./$(DEPDIR)/z-rand.Po ./$(DEPDIR)/z-term.Po \
+	./$(DEPDIR)/z-util.Po ./$(DEPDIR)/z-virt.Po
 am__mv = mv -f
 AM_JOBSERVER_no =
 COMPILE = $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) \
@@ -379,7 +379,7 @@ SUFFIXES = .rc
 angband_LDADD = lua/liblua.a @ANGBAND_OBJS@
 angband_DEPENDENCIES = lua/liblua.a @ANGBAND_OBJS@
 angband_SOURCES = \
-  z-util.c z-virt.c z-form.c z-rand.c z-term.c \
+  z-util.c z-virt.c z-form.c z-rand.c z-term.c z-koi8.c \
   variable.c tables.c util.c cave.c \
   object1.c object2.c monster1.c monster2.c \
   xtra1.c xtra2.c spells1.c spells2.c \
@@ -393,7 +393,7 @@ angband_SOURCES = \
   angband.h config.h defines.h externs.h h-basic.h \
   h-config.h h-define.h h-system.h h-type.h init.h \
   types.h z-form.h z-rand.h z-term.h z-util.h \
-  z-virt.h main.h \
+  z-virt.h z-koi8.h main.h \
   script.c script.h \
   l-monst.c l-object.c l-player.c l-random.c l-ui.c l-misc.c l-spell.c \
   use-obj.c x-spell.c \
@@ -580,6 +580,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xtra1.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xtra2.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/z-form.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/z-koi8.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/z-rand.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/z-term.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/z-util.Po@am__quote@ # am--include-marker
@@ -926,6 +927,7 @@ distclean: distclean-recursive
 	-rm -f ./$(DEPDIR)/xtra1.Po
 	-rm -f ./$(DEPDIR)/xtra2.Po
 	-rm -f ./$(DEPDIR)/z-form.Po
+	-rm -f ./$(DEPDIR)/z-koi8.Po
 	-rm -f ./$(DEPDIR)/z-rand.Po
 	-rm -f ./$(DEPDIR)/z-term.Po
 	-rm -f ./$(DEPDIR)/z-util.Po
@@ -1042,6 +1044,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f ./$(DEPDIR)/xtra1.Po
 	-rm -f ./$(DEPDIR)/xtra2.Po
 	-rm -f ./$(DEPDIR)/z-form.Po
+	-rm -f ./$(DEPDIR)/z-koi8.Po
 	-rm -f ./$(DEPDIR)/z-rand.Po
 	-rm -f ./$(DEPDIR)/z-term.Po
 	-rm -f ./$(DEPDIR)/z-util.Po
