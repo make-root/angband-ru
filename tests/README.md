@@ -1,0 +1,218 @@
+# Test tools
+
+Tools for checking the game while it is converted to UTF-8.  They need
+Python 3.9 or newer (standard library only), bash and cmp, and work the
+same on macOS and Linux.
+
+| Tool | What it does |
+|---|---|
+| `tests/ptyrun.py` | runs the game in a pseudo-terminal on a temporary copy of `lib/`, sends keys, looks for expected text |
+| `tests/compare-raw.sh` | compares the data caches `lib/data/*.raw` with the reference copies in `tests/ref-raw/` |
+
+Always run the game through `ptyrun.py`.  Started directly in the working
+tree, the game writes into `lib/` (`data/*.raw`, `apex/scores.raw`,
+`save/`) and into the real `~/.angband/Angband`.
+
+Build the game before using `ptyrun.py`: it runs `src/angband`.
+
+
+## tests/ptyrun.py
+
+```
+tests/ptyrun.py [options] [-- game arguments]
+```
+
+### What it does
+
+1. Copies the lib directory (`--lib`, default: `lib/` of this tree) into a
+   new temporary directory.
+2. Starts the game (`--game`, default: `src/angband`) in a pseudo-terminal
+   of 80x24 with `TERM=xterm-256color`.  `LANG` and `LC_ALL` are set to
+   `--locale` (default `C`); other `LC_*` variables and `LINES`/`COLUMNS`
+   are removed.
+3. Runs the game in the temporary directory, next to the copy, and sets
+   `ANGBAND_PATH` to the copy.  The current directory is what counts:
+   every Unix build defines `FIXED_PATHS` (`src/config.h`, because
+   `SET_UID` is defined on Unix), so the game ignores `ANGBAND_PATH` and
+   uses `DEFAULT_PATH`, which plain `./configure` sets to `./lib/`.
+   `ANGBAND_PATH` only helps builds without `FIXED_PATHS`.  So the game
+   must be built with the default data path: a build configured with
+   `--with-setgid` or `--with-libpath` cannot be tested this way.
+4. Passes `-du=<copy>/user` before the game arguments, so pref files,
+   character dumps and spoilers go into the copy, not into the real
+   `~/.angband/Angband` (`--no-user-dir` turns this off).  The game finds
+   the home directory in the user database (`path_parse()` in
+   `src/util.c`), not in `HOME`, so changing `HOME` does not help.
+   The game still creates the empty directories `~/.angband/Angband` at
+   start-up if they are missing (`create_user_dir()` in `src/main.c` runs
+   before the options are read), but writes nothing there.
+5. Sends the key steps, then waits until the game exits or `--timeout`
+   expires; then the game is killed.  The output is read all the time.
+6. Prints a report and deletes the temporary directory.  `--keep-lib DIR`
+   saves the copy first.
+
+### Options
+
+| Option | Meaning |
+|---|---|
+| `--game PATH` | game binary (default: `src/angband` of this tree) |
+| `--lib DIR` | lib directory to copy (default: `lib/` of this tree) |
+| `--locale NAME` | value for `LANG` and `LC_ALL` (default: `C`) |
+| `--env NAME=VALUE` | set a variable for the game; `--env NAME` unsets it (repeatable) |
+| `--encoding ENC` | decode the output with ENC, e.g. `koi8-r` (default: `utf-8`) |
+| `--keys KEYS` | one step of keys (repeatable) |
+| `--keys-file FILE` | steps of keys from a file (repeatable) |
+| `--key-encoding ENC` | encoding of non-ASCII characters in keys (default: the `--encoding` value) |
+| `--delay SECONDS` | pause before every step, and for `\p` (default: 0.6) |
+| `--expect TEXT` | text that must appear (repeatable) |
+| `--timeout SECONDS` | kill the game after this time (default: 30) |
+| `--raw-out FILE` | save the raw output bytes |
+| `--text-out FILE` | save the output without control sequences |
+| `--screen-out FILE` | save the screen before every step and at the end |
+| `--keep-lib DIR` | copy the temporary `lib/` to DIR after the run (DIR must not exist) |
+| `--no-user-dir` | do not pass `-du=` |
+| `--show-screen` | print the final screen (it is printed anyway when some text is missing) |
+
+Everything after `--` goes to the game, e.g. `-- -mgcu -n`.  An option
+value that starts with `-` is written as `--keys=-`.
+
+### Keys
+
+Keys are sent in steps: each `--keys` is one step, and so is each line of
+a `--keys-file`; steps from both options go in command line order.  Before
+every step there is a pause of `--delay` seconds.  The pause before the
+first step starts only when the game has printed something: the game
+throws away input that arrives before it has set up the terminal
+(`tcsetattr(..., TCSAFLUSH, ...)` in `src/main-gcu.c`), and on macOS the
+first start of a newly built binary can take several seconds.  If the
+game prints something before it sets up the terminal (a warning, say),
+start the first step with a longer pause.
+
+After Escape the game waits up to 0.45 s for the rest of a possible
+keypad sequence (`inkey_aux()` in `src/util.c`; the sequences are macros
+from `lib/pref/pref-gcu.prf`).  Keys that come sooner are not lost, but
+the screen changes later than expected.  That is why the default
+`--delay` is 0.6 s.  Slow actions need a longer pause, e.g. `\p{2}`.
+
+The syntax is the game's own macro syntax (`text_to_ascii()` in
+`src/util.c`) plus pauses:
+
+| Write | Sends |
+|---|---|
+| `\e` | Escape |
+| `\r` | Enter (carriage return) |
+| `\n` `\t` `\b` `\a` | line feed, tab, backspace, bell |
+| `\s` | space |
+| `\\` `\^` | backslash, caret |
+| `\xNN` | the byte NN (two hex digits), e.g. `\xE1` |
+| `^X` | Ctrl-X, e.g. `^x` = byte 0x18 |
+| `\p` | (nothing) a pause of `--delay` seconds |
+| `\p{SECONDS}` | (nothing) a pause of SECONDS, e.g. `\p{2.5}` |
+| any other character | the character, encoded with `--key-encoding` |
+
+Any other escape is an error.  So Cyrillic can be sent as text (`--keys
+'Тест'`, encoded as UTF-8 or as KOI8-R by `--key-encoding`) or as bytes
+(`--keys '\xF4\xC5\xD3\xD4'`, "Тест" in KOI8-R).
+
+A keys file is UTF-8 text with one step per line.  Blank lines and lines
+whose first non-blank character is `#` are skipped.  Whitespace at both
+ends of a line is ignored: write `\s` for a space there.  A `#` key at the
+start of a line is written `\x23`.
+
+```
+# Splash screen: any key.
+\s
+# Ctrl-X: save and quit.
+^x
+```
+
+### Expected text
+
+The output is decoded with `--encoding`.  An expected text counts as found
+if it appears
+
+- on one line of the screen at any moment, or
+- anywhere in the text output (see `--text-out` below).
+
+Matching is exact and case-sensitive.  The screen is rebuilt by a small
+xterm emulator inside `ptyrun.py`.  The raw output is not enough: curses
+redraws only the cells that changed and puts colour codes between words,
+so a phrase seldom comes as one piece.
+
+### Output files
+
+- `--raw-out`: the bytes as the game wrote them.
+- `--text-out`: the decoded output without control sequences, in UTF-8.
+  Wherever the cursor jumps there is a line break, so pieces from
+  different places of the screen are not glued together.
+- `--screen-out`: the screen before every step (headed by the step, e.g.
+  `before step 2, tests/keys.txt:5: \s (1.73 s)`, or `(screen unchanged)`)
+  and the final screen.  The emulator ignores the switch to the alternate
+  screen, so the final screen is the last screen of the game, with what
+  the game printed on exit (e.g. the error from `quit()`) below it.
+- `--keep-lib DIR`: the lib copy after the run, with `data/*.raw`,
+  `apex/scores.raw`, `save/` and `user/`.
+
+### Report and exit status
+
+The report on stdout gives the command, how the game ended (exit status,
+signal or timeout), the key steps that were not sent because the game had
+exited, and `found` or `MISSING` for every expected text.
+
+| Status | Meaning |
+|---|---|
+| 0 | every expected text was found (also when none was given) |
+| 1 | some expected text was not found |
+| 2 | usage error, or the run itself failed |
+
+A timeout is not a failure by itself: a run without keys that quit the
+game simply ends with the timeout.  Give such runs a short `--timeout`.
+
+### Examples
+
+The known start-up failure of the unmodified build on macOS: macOS has
+no locale named `ru_RU.koi8r`, which `src/main.c` asks for, so the game
+stays in the C locale, and `my_fgets()` drops the Russian names in
+`terrain.txt`.  Two Escapes close the two `-далее-` prompts, then the
+game exits with status 1:
+
+```
+tests/ptyrun.py --encoding koi8-r --expect terrain.txt \
+    --keys '\e' --keys '\e' -- -mgcu
+```
+
+Keep the lib copy and compare the data caches with the reference:
+
+```
+tests/ptyrun.py --encoding koi8-r --timeout 10 --keep-lib /tmp/run1 -- -mgcu
+tests/compare-raw.sh /tmp/run1/data
+```
+
+Terminal settings: a UTF-8 terminal is `--locale ru_RU.UTF-8 --encoding
+utf-8`, a KOI8-R terminal is `--locale ru_RU.KOI8-R --encoding koi8-r`.
+
+Debugging a key sequence: `--screen-out FILE` shows what the game showed
+before every step.
+
+
+## tests/compare-raw.sh
+
+```
+tests/compare-raw.sh DIR [REFDIR]
+```
+
+Compares the `.raw` files in DIR, byte by byte with `cmp`, with the
+reference directory REFDIR (default: `tests/ref-raw/`).  Every reference
+file must have an identical copy in DIR, and DIR must have no other
+`.raw` files.  Files without the `.raw` extension in REFDIR (such as
+`SHA256SUMS`) are not used.  The script prints `same`, `DIFFERENT`,
+`MISSING` or `EXTRA` for every file and a summary.
+
+| Status | Meaning |
+|---|---|
+| 0 | all files are identical |
+| 1 | some file differs, is missing or is extra |
+| 2 | usage error, DIR does not exist, or there is no reference data |
+
+The reference `tests/ref-raw/` is made by task T0.3; until then the script
+says so and exits with status 2.
