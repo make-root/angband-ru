@@ -10,6 +10,7 @@ on macOS and Linux.
 | `tests/compare-raw.sh` | compares the data caches `lib/data/*.raw` with the reference copies in `tests/ref-raw/`, except the pointers in the file headers |
 | `tests/birth-keys.txt` | keys for `ptyrun.py` that create a character, save the game and quit |
 | `tests/ref-raw/`, `tests/ref-save/` | reference data from the unmodified game (see "Reference data") |
+| `tests/linux/run.sh` | builds the game in a Linux container and runs tests there (see "Linux container") |
 
 Always run the game through `ptyrun.py`.  Started directly in the working
 tree, the game writes into `lib/` (`data/*.raw`, `apex/scores.raw`,
@@ -366,3 +367,137 @@ The map on the screen no longer matches what the game thinks is there,
 and the sheet is drawn over the map by changing only the cells the game
 thinks are different.  The name prompt is drawn on the message line,
 which has no walls.
+
+
+## Linux container
+
+```
+tests/linux/run.sh [--out DIR] [--] [COMMAND]...
+```
+
+Builds the game and runs tests in a Linux container: Debian stable
+(`debian:stable-slim`) with gcc, make, ncurses, python3 and the locales
+`ru_RU.UTF-8` and `ru_RU.KOI8-R` (`tests/linux/Dockerfile`).  It needs
+Docker.  On macOS, Colima with the `docker` client is enough: run.sh
+uses the classic `docker build`, buildx is not needed.  The repository
+must be inside the home directory, because by default Colima shares
+only that with the containers; for a repository elsewhere `docker run`
+stops with "bind source path does not exist".
+
+### What it does
+
+1. Builds the image `angband-utf8-test` from `tests/linux/Dockerfile`
+   (`docker build`; its output is shown only if it fails).  The first
+   build downloads about 90 MB of Debian packages and takes several
+   minutes; after that the image comes from the cache in a second or
+   two.
+2. Starts a container (`docker run --rm`, without network) with the
+   repository mounted read-only at `/src`, and copies the files that
+   git knows to `/build` the same way as under "Making the reference
+   data again": `git ls-files` (tracked files, and untracked files that
+   are not ignored) and `tar`, which keeps the modification times.
+   Build products of the host (Makefiles with host paths, macOS object
+   files) are ignored files, so they are not copied.
+3. Runs `./configure && make` in `/build`.  The output goes to
+   `$OUT/build.log`; if the build fails, the end of the log is printed.
+   Then it checks that the build changed none of the copied files (size
+   and modification time).  It would if make remade `configure`,
+   `aclocal.m4`, a `Makefile.in` or `src/autoconf.h.in` with the
+   autoconf and automake of the container (2.72 and 1.17), which are
+   not the versions that made the files in git (2.73 and 1.20).  With
+   the modification times kept, make has no reason to do that.  (If it
+   tries, the log shows `missing aclocal-1.20` or the like.)
+4. Runs every COMMAND with bash (`eval`) in `/build`, in order, and
+   prints a summary.  A failed command does not stop the others.
+   Without COMMAND it runs the smoke test (below); the word `smoke`
+   stands for it among other commands.
+
+Ctrl-C stops the run, the container included.  The repository is
+mounted read-only, so a run cannot change it.  The game creates
+`~/.angband/Angband` in the home directory of root in the container
+(see "What it does" under `tests/ptyrun.py`); that goes away with the
+container.
+
+In the container:
+
+- `/build` is the built copy of the tree; the commands run there.
+- `$OUT` (`/out`) is a directory for results: `build.log`, and `smoke/`
+  from the smoke test.  The container cannot write to the host, so
+  `--out DIR` brings `$OUT` back as a tar stream on the standard output
+  of the container; then the log of the run goes to the standard
+  error.
+- Everything runs as root, UID 0, so the savefile for `-uTest` is
+  `lib/save/0.Test` (see "The savefile").
+- `LANG` is `C.UTF-8` for the tools.  `ptyrun.py` sets the locale of
+  the game from `--locale` as usual.
+
+| Option | Meaning |
+|---|---|
+| `--out DIR` | copy `$OUT` of the container to DIR after the run (DIR must not exist) |
+| `-h`, `--help` | show the usage |
+
+| Exit status | Meaning |
+|---|---|
+| 0 | the build and every command passed |
+| 1 | some command failed |
+| 2 | usage error, or the image, the copy or the build failed (the build fails also if it changed a copied file), or the run was interrupted |
+
+### The smoke test
+
+The smoke test is three shell functions of `run.sh`; a command can call
+them by name too.  They run the game in a KOI8-R terminal (`--locale
+ru_RU.KOI8-R --encoding koi8-r`): until the screen output is converted,
+the game writes KOI8-R.
+
+| Step | What it does |
+|---|---|
+| `smoke_birth` | `tests/birth-keys.txt` with `-mgcu -n -uTest`: the game parses `lib/edit/*.txt`, writes `lib/data/*.raw`, creates a character, saves and quits.  Expects `Провалы Ангбэнда` and `Сохранение... сделано.`; keeps the lib copy in `$OUT/smoke/birth-lib` |
+| `smoke_raw` | `tests/compare-raw.sh $OUT/smoke/birth-lib/data` |
+| `smoke_save` | loads `tests/ref-save/501.Test`, copied as `lib/save/0.Test`, with the keys from "The savefile"; expects `Введите имя для вашего героя: Test` and `Класс  Маг` |
+
+The raw output and the screens of the game are in `$OUT/smoke/*.out`
+and `$OUT/smoke/*.screens`.  The whole run takes about 45 seconds:
+the build 16, `smoke_birth` 18, `smoke_save` 10.
+
+### Examples
+
+```
+tests/linux/run.sh                      # build, then the smoke test
+tests/linux/run.sh --out ~/linux-run    # the same, and keep $OUT
+tests/linux/run.sh smoke 'grep -c warning: "$OUT/build.log"'
+```
+
+Every COMMAND is one argument, so quote it for the shell of the host.
+In single quotes `$OUT` reaches the container as it is.
+
+### Linux and macOS
+
+Found in task T0.5 with the unmodified game in the container (Debian
+13, glibc 2.41, ncurses 6.5, gcc 14.2):
+
+- `src/main.c` asks for the locale `ru_RU.koi8r`.  glibc finds
+  `ru_RU.KOI8-R` under that name (it normalizes the codeset part), so
+  on Linux the unmodified game loads its data and runs in KOI8-R,
+  whatever `LANG` and `LC_ALL` say (`--locale C` too).  macOS does not
+  know the name, and the game stays in the C locale (see "Examples"
+  under `tests/ptyrun.py`).
+- The data caches made on Linux are the same as the reference made on
+  macOS: `compare-raw.sh` reports `same` for all 13 files.  The
+  reference savefile loads.
+- The game prints every byte with `waddch()` of the narrow ncurses
+  (`-lncurses`).  In the KOI8-R locale of glibc all bytes 0x80-0xFF are
+  printable, so ncurses writes them as they are.  The walls of
+  `lib/pref/font-gcu.prf` (0x90, 0x91) take one cell each and the map
+  is right, unlike macOS, where they come out as `~Q` (see "The
+  savefile").  For a row of walls ncurses sends the byte once and then
+  `ESC [ n b` (repeat); `ptyrun.py` handles that.
+- In the C locale this ncurses writes the bytes 0xA0-0xFF (among them
+  the letters, ё and Ё) as they are, and 0x80-0x9F as `~@` to `~_`, two
+  cells each; it never uses the `M-` notation.  To run the unmodified game in the C
+  locale on Linux, hide the locales from it with `--env
+  LOCPATH=/nonexistent` (with `LOCPATH` set, glibc does not use its
+  locale archive).  It then stops at `terrain.txt`, as on macOS.
+- At the end of the output Linux reports `EIO` instead of end of file.
+  `ptyrun.py` takes it for end of file: it reads the output to the end
+  (the terminal reset of `endwin()` included) and finishes as soon as
+  the game exits.
