@@ -5220,6 +5220,37 @@ if test "$GCC" = yes; then
   CFLAGS="$CFLAGS -fno-strength-reduce"
 fi
 
+angband_charset_flags="-finput-charset=KOI8-R -fexec-charset=KOI8-R"
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking whether the C compiler accepts $angband_charset_flags" >&5
+printf %s "checking whether the C compiler accepts $angband_charset_flags... " >&6; }
+CFLAGS="$CFLAGS $angband_charset_flags"
+
+cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+int
+main (void)
+{
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_compile "$LINENO"
+then :
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf '%s\n' "yes" >&6; }
+else case e in #(
+  e) { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+   as_fn_error $? "the C compiler ($CC) does not accept
+$angband_charset_flags.  Angband must be built with GCC.
+On macOS, cc and gcc are Apple clang: install GCC from Homebrew and run
+CC=gcc-16 ./configure (see BUILDING.md)." "$LINENO" 5 ;;
+esac
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
+
 
 
 
@@ -5321,8 +5352,7 @@ printf '%s\n' "#define WINDOWS 1" >>confdefs.h
   ANGBAND_OBJS="readdib.o angband.res"
 
 else
-
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for getpwnam in -lsun" >&5
+    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for getpwnam in -lsun" >&5
 printf %s "checking for getpwnam in -lsun... " >&6; }
 if test ${ac_cv_lib_sun_getpwnam+y}
 then :
