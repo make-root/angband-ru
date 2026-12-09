@@ -305,8 +305,8 @@ static void (*const locale_free_tests[])(void) =
 
 /*
  * The locales to try.  macOS calls the KOI8-R locale "ru_RU.KOI8-R";
- * glibc knows it under both names, and src/main.c asks for
- * "ru_RU.koi8r".
+ * glibc knows it under both names (src/main.c asked for "ru_RU.koi8r"
+ * before it took the locale from the environment).
  */
 static const char *const locales[] =
 {

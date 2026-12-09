@@ -34,7 +34,8 @@ tests/ptyrun.py [options] [-- game arguments]
 2. Starts the game (`--game`, default: `src/angband`) in a pseudo-terminal
    of 80x24 with `TERM=xterm-256color`.  `LANG` and `LC_ALL` are set to
    `--locale` (default `C`); other `LC_*` variables and `LINES`/`COLUMNS`
-   are removed.
+   are removed.  In the C locale the game first prints a warning and
+   waits for Enter (see "The locale" below).
 3. Runs the game in the temporary directory, next to the copy, and sets
    `ANGBAND_PATH` to the copy.  The current directory is what counts:
    every Unix build defines `FIXED_PATHS` (`src/config.h`, because
@@ -89,9 +90,12 @@ every step there is a pause of `--delay` seconds.  The pause before the
 first step starts only when the game has printed something: the game
 throws away input that arrives before it has set up the terminal
 (`tcsetattr(..., TCSAFLUSH, ...)` in `src/main-gcu.c`), and on macOS the
-first start of a newly built binary can take several seconds.  If the
-game prints something before it sets up the terminal (a warning, say),
-start the first step with a longer pause.
+first start of a newly built binary can take several seconds.  In a
+locale without Cyrillic letters the game prints a warning before it sets
+up the terminal and waits for Enter (see "The locale" below): then the
+first step is `\r`, and the step after it needs a pause long enough for
+the game to set up the terminal (the first step of
+`tests/birth-keys.txt` has 3 seconds more).
 
 After Escape the game waits up to 0.45 s for the rest of a possible
 keypad sequence (`inkey_aux()` in `src/util.c`; the sequences are macros
@@ -173,6 +177,48 @@ exited, and `found` or `MISSING` for every expected text.
 A timeout is not a failure by itself: a run without keys that quit the
 game simply ends with the timeout.  Give such runs a short `--timeout`.
 
+### The locale
+
+From task T2.4 on, the game takes its locale from the environment
+(`setlocale(LC_CTYPE, "")` in `src/main.c`), so `--locale` sets the
+character set of its terminal.  Before it sets up the screen, the game
+checks that this character set has the Russian letters
+(`koi8_locale_has_cyrillic()` in `src/z-koi8.c`): UTF-8, KOI8-R and the
+other Cyrillic character sets have them, the C and POSIX locales do not.
+If it has not, the game prints a warning in English, waits for Enter
+and goes on:
+
+```
+Warning: the character set of the locale has no Cyrillic letters, so the
+terminal cannot show the Russian text of the game.
+  Locale "C", character set "US-ASCII".
+Start the game in a UTF-8 locale, for example:  LC_ALL=ru_RU.UTF-8 angband
+Press Enter to continue anyway.
+```
+
+With glibc the character set of the C locale is `ANSI_X3.4-1968`.  If
+the system does not have the locale that the environment names, the
+third line becomes two that say so: `The locale "en_US.UTF-8" from LANG
+is not available on this system, / so the locale is "C", ...`.
+
+So a run in the C locale, the default of `--locale`, sends Enter first:
+
+```
+tests/ptyrun.py --encoding koi8-r --keys '\r' \
+    --keys-file tests/birth-keys.txt --timeout 60 \
+    --expect 'has no Cyrillic letters' \
+    --expect 'Сохранение... сделано.' -- -mgcu -n -uTest
+```
+
+Until the screen output is converted (task T4.2), the game writes KOI8-R
+bytes whatever the locale, so read its Russian text with `--locale
+ru_RU.KOI8-R --encoding koi8-r` (on macOS curses then draws the walls,
+the byte 0x91, as `~Q`, see "The savefile").  In the C locale the
+letters come through as they are too, and the bytes 0x80-0x9F come as
+`~@` to `~_` on both systems.  In a UTF-8 locale the Russian text is
+lost: curses on macOS drops the bytes 0x80-0xFF, and on Linux writes
+the letters in the `M-` notation (`M-A`, three cells, for 0xC1).
+
 ### Examples
 
 The known start-up failure of the unmodified game on macOS (commit
@@ -197,9 +243,14 @@ Keep the lib copy and compare the data caches with the reference
 in the .raw headers" below):
 
 ```
-tests/ptyrun.py --encoding koi8-r --timeout 10 --keep-lib /tmp/run1 -- -mgcu
+tests/ptyrun.py --locale ru_RU.KOI8-R --encoding koi8-r --timeout 10 \
+    --keep-lib /tmp/run1 -- -mgcu
 tests/compare-raw.sh /tmp/run1/data
 ```
+
+Without `--locale` (in the C locale) the game would wait for Enter at
+its warning until the timeout and write no data caches (see "The
+locale" above).
 
 Terminal settings: a UTF-8 terminal is `--locale ru_RU.UTF-8 --encoding
 utf-8`, a KOI8-R terminal is `--locale ru_RU.KOI8-R --encoding koi8-r`.
@@ -342,6 +393,7 @@ is no need to configure or build the game first.
 |---|---|
 | `test_koi8` | `src/z-koi8.c`: the KOI8-R table against `iconv(3)`; all 256 bytes through UTF-8 and back; `ucs_to_koi8()` of every code point; the replacements of characters that KOI8-R does not have; the case of the 33 Russian letters; the classes and the case of all 256 bytes; `koi8_letter_index()`; every valid UTF-8 character; bad UTF-8; results cut to the size of the buffer; conversion in place |
 | `test_util` | `src/z-util.c` (built with `src/z-koi8.c`): `a_isalpha()`, `a_isupper()`, `a_islower()`, `a_isprint()`, `a_toupper()` and `a_tolower()` give what the `koi8_*` functions give, for every byte, also as a signed char; `a_isspace()` is true for the six ASCII white space characters only, `a_iscntrl()` for 0x00-0x1F and 0x7F only; ASCII as `<ctype.h>` in the C locale; `my_stricmp()` and `my_strnicmp()` of Russian letters; the same answers in other locales |
+| `test_locale` | `src/z-koi8.c`: `koi8_codeset_has_cyrillic()` of the names of character sets that macOS and glibc give, of other spellings and of names that are not in its list; `koi8_locale_has_cyrillic()` in the locales of this system: false in C and POSIX, true in the UTF-8 and Cyrillic locales, false in the others |
 
 - The programs are compiled the way make compiles the game in `src/`:
   with GCC and `-finput-charset=UTF-8 -fexec-charset=KOI8-R` (see
@@ -364,6 +416,18 @@ is no need to configure or build the game first.
   that the locale was really changed: 128 in the C locale, 62 in the
   KOI8-R locale of macOS (most of 0x80-0xBF is not printable there), 0
   in that of glibc.
+- `test_locale` sets each locale of its list that the system has
+  (`LC_CTYPE`), skips the others with a line that says so, and prints
+  for each `nl_langinfo(CODESET)` and the bytes that `wctomb()` gives
+  for U+0430 (the small letter a).  These show why the game needs both
+  (see `src/z-koi8.h`): on macOS `wctomb()` fails for U+0430 in the
+  single-byte Cyrillic locales (`ru_RU.KOI8-R`, `ru_RU.CP1251`,
+  `ru_RU.ISO8859-5` ...), where only the name of the character set
+  tells, and in `ru_RU` or `en_US` the name is empty, where only
+  `wctomb()` tells; in `ja_JP.SJIS`, `zh_CN.GBK` and `zh_TW.Big5` it
+  writes other bytes instead of failing.  The macOS locales of the list
+  are 21 of 22 (not `ru_RU.koi8r`), those of the Linux container 6 of
+  18.
 - Everything is built in a temporary directory (in `$TMPDIR`, default
   `/tmp`), which is removed at the end; the tree is not changed.
 - A test program prints `ok` or `FAILED` for every test function, with
@@ -442,6 +506,7 @@ printf '#!/bin/sh\nexec %s "$@" 2>>%s\n' \
     "$SAN/src/angband" "$SAN/stderr.txt" >"$SAN/game"
 chmod +x "$SAN/game"
 tests/ptyrun.py --game "$SAN/game" --lib "$SAN/lib" \
+    --locale ru_RU.KOI8-R --encoding koi8-r \
     --env ASAN_OPTIONS=detect_leaks=0 \
     --env UBSAN_OPTIONS=print_stacktrace=1 ...
 ```
@@ -733,7 +798,9 @@ Found in task T0.5 with the unmodified game in the container (Debian
   on Linux the unmodified game loads its data and runs in KOI8-R,
   whatever `LANG` and `LC_ALL` say (`--locale C` too).  macOS does not
   know the name, and the game stays in the C locale (see "Examples"
-  under `tests/ptyrun.py`).
+  under `tests/ptyrun.py`).  From task T2.4 on, the game takes the
+  locale from the environment on both systems (see "The locale" under
+  `tests/ptyrun.py`).
 - The data caches made on Linux are the same as the reference made on
   macOS: `compare-raw.sh` reports `same` for all 13 files.  The
   reference savefile loads.
@@ -751,7 +818,9 @@ Found in task T0.5 with the unmodified game in the container (Debian
   LOCPATH=/nonexistent` (with `LOCPATH` set, glibc does not use its
   locale archive).  It then stops at `terrain.txt`, as on macOS.  From
   task T2.2 on the game loads its data there too, and the data caches
-  are the same as the reference.
+  are the same as the reference.  From task T2.4 on, `--locale C` is
+  enough, and the game warns first that the locale has no Cyrillic
+  letters.
 - At the end of the output Linux reports `EIO` instead of end of file.
   `ptyrun.py` takes it for end of file: it reads the output to the end
   (the terminal reset of `endwin()` included) and finishes as soon as

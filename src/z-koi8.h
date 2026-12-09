@@ -2,7 +2,8 @@
 
 /*
  * KOI8-R and Unicode: the tables, conversion of strings between KOI8-R
- * and UTF-8, and the character classes and case of KOI8-R.
+ * and UTF-8, the character classes and case of KOI8-R, and whether the
+ * character set of the locale has the Russian letters.
  *
  * The game keeps its text in KOI8-R: one byte is one letter and one
  * cell of the screen.  Text comes in and goes out as UTF-8 (the files
@@ -20,7 +21,9 @@
  *              alphabetical order: 0xC0 is yu, 0xC1 a, 0xC2 be ... 0xDF
  *              the hard sign.
  *
- * This module needs nothing from the game but "h-basic.h".
+ * This module needs nothing from the game but "h-basic.h".  The
+ * functions of the locale need wctomb(), mbtowc() and the POSIX
+ * nl_langinfo() of the C library.
  */
 
 #ifndef INCLUDED_Z_KOI8_H
@@ -144,6 +147,40 @@ extern int koi8_tolower(int c);
  * letters so.)
  */
 extern int koi8_letter_index(int c);
+
+
+/**** The character set of the locale ****/
+
+/*
+ * Whether the character set named codeset, as nl_langinfo(CODESET)
+ * gives it, has the Russian letters: UTF-8, KOI8-R, KOI8-U, CP1251
+ * (WINDOWS-1251), ISO-8859-5, CP866 (IBM866), CP1131 and PT154.  These
+ * are UTF-8 and the single-byte Cyrillic character sets of the locales
+ * of macOS.  Only the letters and digits of the name count, the case
+ * of the letters does not, and a '@' ends the name: "UTF-8", "utf8"
+ * and "UTF-8@latin" are the same.  FALSE for NULL and "".
+ */
+extern bool koi8_codeset_has_cyrillic(cptr codeset);
+
+/*
+ * Whether the character set of the current locale (LC_CTYPE) has the
+ * Russian letters, so that a terminal in this locale can show the
+ * game's text.  It has them if
+ * - wctomb() turns the small letter a, U+0430, into bytes that mbtowc()
+ *   turns back into U+0430, or
+ * - koi8_codeset_has_cyrillic() knows the name of the character set.
+ *
+ * The first test is enough where wchar_t is Unicode in every locale, as
+ * in glibc.  On macOS it is Unicode only in the UTF-8 locales: in the
+ * single-byte ones (KOI8-R, CP1251, ISO8859-5 ...) a wchar_t is the
+ * byte itself, so wctomb() fails for U+0430, and only the name of the
+ * character set tells.  The other way round, for the UTF-8 locales of
+ * macOS without a character set in their names ("ru_RU", "en_US")
+ * nl_langinfo(CODESET) is "", and only wctomb() tells.  In some of the
+ * multibyte locales of macOS (SJIS, GBK, Big5) wctomb() does not fail
+ * but writes other bytes; the way back through mbtowc() rules them out.
+ */
+extern bool koi8_locale_has_cyrillic(void);
 
 
 #endif /* INCLUDED_Z_KOI8_H */

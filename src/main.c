@@ -10,7 +10,6 @@
 
 #include "angband.h"
 
-/* XXX */
 #include <locale.h>
 
 /*
@@ -22,6 +21,9 @@
 #if !defined(MACINTOSH) && !defined(WINDOWS) && !defined(RISCOS)
 
 #include "main.h"
+#include "z-koi8.h"
+
+#include <langinfo.h>
 
 
 /*
@@ -352,6 +354,76 @@ static void change_path(cptr info)
 
 
 /*
+ * The environment variable that names the locale of LC_CTYPE: the first
+ * of LC_ALL, LC_CTYPE and LANG that is set and not empty, as
+ * setlocale(LC_CTYPE, "") takes them.  NULL if there is none.
+ */
+static cptr ctype_locale_var(void)
+{
+	static cptr names[] = { "LC_ALL", "LC_CTYPE", "LANG" };
+	int i;
+
+	for (i = 0; i < (int)N_ELEMENTS(names); i++)
+	{
+		cptr value = getenv(names[i]);
+
+		if (value && value[0]) return (names[i]);
+	}
+
+	return (NULL);
+}
+
+
+/*
+ * Tell the player that the terminal cannot show the Russian text of the
+ * game, because the character set of the locale has no Cyrillic
+ * letters, and wait for Enter.  Then the game goes on.
+ *
+ * This comes before the screen is set up, and in English, which any
+ * terminal can show.  locale_ok is FALSE if setlocale() could not set
+ * the locale that the environment names (one that is not installed,
+ * say), so that the C locale is still in use.
+ */
+static void warn_no_cyrillic(bool locale_ok)
+{
+	cptr var = ctype_locale_var();
+	cptr name = setlocale(LC_CTYPE, NULL);
+	cptr codeset = nl_langinfo(CODESET);
+	int c;
+
+	printf("Warning: the character set of the locale has no Cyrillic "
+	       "letters, so the\n"
+	       "terminal cannot show the Russian text of the game.\n");
+
+	/* The locale in use, and why, if it is not the one asked for */
+	if (!locale_ok && var)
+	{
+		printf("  The locale \"%s\" from %s is not available on this "
+		       "system,\n  so the locale is", getenv(var), var);
+	}
+	else
+	{
+		printf("  Locale");
+	}
+	printf(" \"%s\"", name ? name : "?");
+	if (codeset && codeset[0]) printf(", character set \"%s\"", codeset);
+	printf(".\n");
+
+	printf("Start the game in a UTF-8 locale, for example:  "
+	       "LC_ALL=ru_RU.UTF-8 angband\n"
+	       "Press Enter to continue anyway.\n");
+	(void)fflush(stdout);
+
+	/* Wait for Enter (the line ends there), or the end of the input */
+	do
+	{
+		c = getchar();
+	}
+	while ((c != EOF) && (c != '\n'));
+}
+
+
+/*
  * Simple "main" function for multiple platforms.
  *
  * Note the special "--" option which terminates the processing of
@@ -372,8 +444,15 @@ int main(int argc, char *argv[])
 
 	bool args = TRUE;
 
-	/* XXX */
-	setlocale(LC_ALL, "ru_RU.koi8r");
+	bool locale_ok;
+
+	/*
+	 * Take the locale from the environment (LC_ALL, LC_CTYPE or LANG):
+	 * its character set is that of the terminal.  Only LC_CTYPE: the
+	 * other categories stay "C", so that numbers, for one, are written
+	 * as before.
+	 */
+	locale_ok = (setlocale(LC_CTYPE, "") != NULL);
 
 	/* Save the "program name" XXX XXX XXX */
 	argv0 = argv[0];
@@ -621,6 +700,9 @@ int main(int argc, char *argv[])
 
 	/* Install "quit" hook */
 	quit_aux = quit_hook;
+
+	/* Before the screen is set up: can the terminal show Cyrillic? */
+	if (!koi8_locale_has_cyrillic()) warn_no_cyrillic(locale_ok);
 
 	/* Try the modules in the order specified by modules[] */
 	for (i = 0; i < (int)N_ELEMENTS(modules); i++)

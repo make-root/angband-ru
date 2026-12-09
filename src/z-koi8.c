@@ -2,14 +2,18 @@
 
 /*
  * Purpose: KOI8-R and Unicode -- the tables, conversion of strings
- * between KOI8-R and UTF-8, and the character classes and case of
- * KOI8-R.  See "z-koi8.h".
+ * between KOI8-R and UTF-8, the character classes and case of KOI8-R,
+ * and whether the character set of the locale has the Russian letters.
+ * See "z-koi8.h".
  *
  * Written for the UTF-8 version of the Russian translation.  It may be
  * copied and distributed on the same terms as the rest of the game.
  */
 
 #include "z-koi8.h"
+
+#include <langinfo.h>
+#include <limits.h>
 
 
 /*
@@ -406,4 +410,96 @@ int koi8_letter_index(int c)
 	if (c >= 0xC0) return (c & 0x1F);
 
 	return (-1);
+}
+
+
+/*
+ * The character sets that have the Russian letters, for
+ * koi8_codeset_has_cyrillic(): only the letters, as capital letters, and
+ * the digits of their names.
+ */
+static cptr cyrillic_codesets[] =
+{
+	"UTF8",
+	"KOI8R", "KOI8U",
+	"CP1251", "WINDOWS1251",
+	"ISO88595",
+	"CP866", "IBM866",
+	"CP1131",
+	"PT154"
+};
+
+#define CYRILLIC_CODESETS_N \
+	((int)(sizeof(cyrillic_codesets) / sizeof(cyrillic_codesets[0])))
+
+
+/*
+ * Whether the name of a character set is key, a name of capital letters
+ * and digits: only the letters and digits of the name count, the case
+ * of the letters does not, and a '@' ends the name.
+ */
+static bool codeset_is(cptr name, cptr key)
+{
+	for (; *name && (*name != '@'); name++)
+	{
+		int c = (byte)*name;
+
+		/* A small letter counts as the capital one */
+		if ((c >= 'a') && (c <= 'z')) c = c - 'a' + 'A';
+
+		/* Skip '-', '_' and the like */
+		if (!(((c >= 'A') && (c <= 'Z')) || ((c >= '0') && (c <= '9'))))
+		{
+			continue;
+		}
+
+		if (c != *key++) return (FALSE);
+	}
+
+	return (*key == '\0');
+}
+
+
+/*
+ * Whether a character set has the Russian letters, by its name
+ */
+bool koi8_codeset_has_cyrillic(cptr codeset)
+{
+	int i;
+
+	if (!codeset) return (FALSE);
+
+	for (i = 0; i < CYRILLIC_CODESETS_N; i++)
+	{
+		if (codeset_is(codeset, cyrillic_codesets[i])) return (TRUE);
+	}
+
+	return (FALSE);
+}
+
+
+/*
+ * Whether the character set of the current locale has the Russian
+ * letters.  See "z-koi8.h".
+ */
+bool koi8_locale_has_cyrillic(void)
+{
+	char buf[MB_LEN_MAX];
+	wchar_t wc = 0;
+	int n;
+
+	/* The small letter a to bytes, and back */
+	(void)wctomb(NULL, 0);
+	n = wctomb(buf, (wchar_t)0x0430);
+	if (n > 0)
+	{
+		(void)mbtowc(NULL, NULL, 0);
+		if ((mbtowc(&wc, buf, (size_t)n) == n) && (wc == (wchar_t)0x0430))
+		{
+			return (TRUE);
+		}
+	}
+
+	/* The name of the character set */
+	return (koi8_codeset_has_cyrillic(nl_langinfo(CODESET)));
 }
