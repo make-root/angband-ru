@@ -12,6 +12,7 @@
 #include "angband.h"
 
 #include "init.h"
+#include "z-koi8.h"
 
 /*
  * Random artifact generator (randart) by Greg Wooledge.
@@ -629,6 +630,12 @@ static cptr names_list =
 
 #define MIN_NAME_LEN 5
 #define MAX_NAME_LEN 12
+
+/*
+ * The name generator counts letters by their numbers 0-31 (see
+ * build_prob()).  S_WORD (and E_WORD, the same) stands for the start or
+ * the end of a word.  The number 32 is not used.
+ */
 #define S_WORD 33
 #define E_WORD S_WORD
 
@@ -650,8 +657,16 @@ static int randart_verbose = 0;
 
 /*
  * Use W. Sheldon Simms' random name generator.  This function builds
- * probability tables which are used later on for letter selection.  It
- * relies on the ASCII character set.
+ * probability tables which are used later on for letter selection.
+ *
+ * The text is KOI8-R.  The letters are the 32 Russian letters other than
+ * io, small or capital, and koi8_letter_index() gives their numbers,
+ * 0-31 (it looks only at the low 8 bits, so a signed char will do).  Any
+ * other byte ends a word, as a new line or a hyphen does: io and IO,
+ * Latin letters, anything.  So no other byte gets into the tables, and
+ * every index into them is 0-31 or S_WORD.  (Skipping such a byte
+ * instead would join the letters on both sides of it into a sequence
+ * that the text does not have.)
  */
 static void build_prob(cptr learn)
 {
@@ -665,23 +680,19 @@ static void build_prob(cptr learn)
 		do
 		{
 			c_next = *learn++;
-		} while (!a_isalpha((unsigned char)c_next) && (c_next != '\0'));
+		} while ((koi8_letter_index(c_next) < 0) && (c_next != '\0'));
 
 		if (c_next == '\0') break;
 
 		do
 		{
-#ifdef WINDOWS
-			c_next = a_tolower((unsigned char)c_next) - 0xe0;
-#else
-			c_next = a_tolower((unsigned char)c_next) - 0xc0;
-#endif
+			c_next = koi8_letter_index(c_next);
 			lprobs[c_prev][c_cur][c_next]++;
 			ltotal[c_prev][c_cur]++;
 			c_prev = c_cur;
 			c_cur = c_next;
 			c_next = *learn++;
-		} while (a_isalpha((unsigned char)c_next));
+		} while (koi8_letter_index(c_next) >= 0);
 
 		lprobs[c_prev][c_cur][E_WORD]++;
 		ltotal[c_prev][c_cur]++;
@@ -692,9 +703,12 @@ static void build_prob(cptr learn)
 
 /*
  * Use W. Sheldon Simms' random name generator.  Generate a random word using
- * the probability tables we built earlier.  Relies on the ASCII character
- * set.  Relies on European vowels (a, e, i, o, u).  The generated name should
- * be copied/used before calling this function again.
+ * the probability tables we built earlier.  Only the numbers that
+ * build_prob() counted can come out: the letters 0-31 and E_WORD.  The
+ * word is KOI8-R: the letter number n is the small letter 0xC0 + n, and
+ * then the first letter is made a capital.  A word needs a vowel
+ * (is_a_vowel()).  The generated name should be copied/used before calling
+ * this function again.
  */
 static char *make_word(void)
 {
@@ -738,12 +752,14 @@ startover:
 
 		if (lnum >= MAX_NAME_LEN) goto startover;
 
-#ifdef WINDOWS
-		*cp = c_next + 0xe0;
-#else
-		*cp = c_next + 0xc0;
-#endif
+		/* The small letter: c_next is 0-31 here */
+		*cp = c_next + 0xC0;
 
+		/*
+		 * Pass the char, not a byte: is_a_vowel() compares with
+		 * character constants, and those of the Russian letters are
+		 * negative where char is signed
+		 */
 		if (is_a_vowel(*cp)) vow++;
 
 		cp++;

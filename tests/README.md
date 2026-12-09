@@ -407,6 +407,76 @@ gives -1: KOI8-R has a character only if it is in the table, and the
 table is checked against iconv.  Found in task T2.1.
 
 
+## Sanitizers
+
+AddressSanitizer and UndefinedBehaviorSanitizer of GCC work on macOS
+(`gcc-16`) and in the Linux container.  Build the game with them in a
+copy of the tree (made as in step 2 under "Linux container"), so that
+the objects of the normal build are not mixed in.  From the top of the
+tree (in the container from `/src`, with `git -c safe.directory=/src`:
+`/build` has no `.git`):
+
+```
+SAN=$(mktemp -d "${TMPDIR:-/tmp}/san.XXXXXX")
+git ls-files -z --cached --others --exclude-standard |
+    tar --null -T - -cf - | tar -xpf - -C "$SAN"
+cd "$SAN"
+CC=gcc-16 ./configure        # on Linux: ./configure
+ASAN_OPTIONS=detect_leaks=0 make \
+    CFLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined" \
+    LDFLAGS="-fsanitize=address,undefined"
+```
+
+- The character set options stay: they are not in `CFLAGS` (see
+  `BUILDING.md`).  `src/lua/` gets the sanitizers too.
+- make runs the `tolua` that it has built to generate `src/l-*.c`.
+  `tolua` leaks memory, and on Linux AddressSanitizer checks for leaks
+  by default; without `detect_leaks=0` that fails the build.
+
+The sanitizers report to the standard error, which is the terminal of
+the game, where curses draws over the reports.  So start the game
+through a script that sends its standard error to a file:
+
+```
+printf '#!/bin/sh\nexec %s "$@" 2>>%s\n' \
+    "$SAN/src/angband" "$SAN/stderr.txt" >"$SAN/game"
+chmod +x "$SAN/game"
+tests/ptyrun.py --game "$SAN/game" --lib "$SAN/lib" \
+    --env ASAN_OPTIONS=detect_leaks=0 \
+    --env UBSAN_OPTIONS=print_stacktrace=1 ...
+```
+
+- Read that file; the exit status says little.
+  UndefinedBehaviorSanitizer reports and goes on.  AddressSanitizer
+  stops the game at the first error: on macOS with `abort()`, and then
+  the game's own SIGABRT handler (`handle_signal_abort()` in
+  `src/files.c`) quits with status 0.
+- The option `log_path` (`ASAN_OPTIONS=log_path=DIR/asan`, the same in
+  `UBSAN_OPTIONS`) works on macOS, but not on Linux.  With GCC 14 there,
+  in a program with both sanitizers, UndefinedBehaviorSanitizer writes
+  to the standard error whatever its `log_path` says, and
+  AddressSanitizer writes to the `log_path` of `UBSAN_OPTIONS` and
+  ignores its own.
+
+The game is much slower with the sanitizers: give it a longer pause
+before the first key (`\p{15}` instead of `\p{3}`) and after the steps
+that do much work, and use `--delay 1.0`.
+
+Known reports, all of them from UndefinedBehaviorSanitizer in Lua 5.0.1
+(`src/lua/`), old and not fixed:
+
+| Place | Report | When |
+|---|---|---|
+| `ltable.c:330` (`luaH_new`) | member access within misaligned address 0xbebebebebebebebe for type 'union GCObject' | every run of the game and of `tolua` |
+| `lfunc.c:52` (`luaF_findupval`), `lfunc.c:68` (`luaF_close`) | member access within null pointer of type 'union GCObject' | the same |
+| `lstring.c:83` (`luaS_newlstr`) | null pointer passed as argument 1, which is declared to never be null | `tolua` during the build, Linux only: `memcmp()` gets a null pointer, and glibc declares its arguments non-null, macOS does not |
+
+Task T2.3 found no other reports with a new character with random
+artifacts (the birth option `birth_rand_artifacts`), the artifact
+spoiler of the debug commands, and the savefile loaded again, on macOS
+and on Linux.
+
+
 ## Reference data
 
 Made by task T0.3 from the unmodified game: the KOI8-R sources and `lib/`
