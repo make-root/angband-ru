@@ -8,6 +8,8 @@ same on macOS and Linux.
 |---|---|
 | `tests/ptyrun.py` | runs the game in a pseudo-terminal on a temporary copy of `lib/`, sends keys, looks for expected text |
 | `tests/compare-raw.sh` | compares the data caches `lib/data/*.raw` with the reference copies in `tests/ref-raw/` |
+| `tests/birth-keys.txt` | keys for `ptyrun.py` that create a character, save the game and quit |
+| `tests/ref-raw/`, `tests/ref-save/` | reference data from the unmodified game (see "Reference data") |
 
 Always run the game through `ptyrun.py`.  Started directly in the working
 tree, the game writes into `lib/` (`data/*.raw`, `apex/scores.raw`,
@@ -181,10 +183,13 @@ tests/ptyrun.py --encoding koi8-r --expect terrain.txt \
     --keys '\e' --keys '\e' -- -mgcu
 ```
 
-Keep the lib copy and compare the data caches with the reference:
+Keep the lib copy and compare the data caches with the reference.  The
+pointers in the file headers must be set to zero first (see "Pointers in
+the .raw headers" below):
 
 ```
 tests/ptyrun.py --encoding koi8-r --timeout 10 --keep-lib /tmp/run1 -- -mgcu
+# here: zero bytes 40-71 of /tmp/run1/data/*.raw
 tests/compare-raw.sh /tmp/run1/data
 ```
 
@@ -214,5 +219,128 @@ file must have an identical copy in DIR, and DIR must have no other
 | 1 | some file differs, is missing or is extra |
 | 2 | usage error, DIR does not exist, or there is no reference data |
 
-The reference `tests/ref-raw/` is made by task T0.3; until then the script
-says so and exits with status 2.
+The reference `tests/ref-raw/` comes from the unmodified game, with the
+pointers in the file headers set to zero (see "Reference data" below).
+The game writes real pointers there, so zero them in DIR before the
+comparison, or every file is `DIFFERENT`.
+
+
+## Reference data
+
+Made by task T0.3 from the unmodified game: the KOI8-R sources and `lib/`
+as imported in task T0.1, built with `./configure && make` in a temporary
+copy of the tree.  The copy had one change, which is not committed:
+`src/main.c` asks for the locale `ru_RU.KOI8-R` instead of `ru_RU.koi8r`.
+macOS knows only the first name; without the change the game stays in
+the C locale and cannot read its data (the first example under
+"Examples" above).
+
+| File | What it is |
+|---|---|
+| `tests/birth-keys.txt` | keys that create a female human mage named "Test", save the game and quit; every step is commented |
+| `tests/ref-raw/*.raw` | the 13 data caches `lib/data/*.raw`, with bytes 40-71 set to zero |
+| `tests/ref-raw/SHA256SUMS` | SHA-256 of these 13 files |
+| `tests/ref-save/501.Test` | the savefile made with `tests/birth-keys.txt` |
+
+### Pointers in the .raw headers
+
+A `.raw` file starts with the `header` struct of `src/init.h`, which
+`init_info()` in `src/init2.c` writes as it is in memory.  On a 64-bit
+system the header is 72 bytes (`u32b` is `unsigned long` there, 8 bytes),
+and bytes 40-71 are four pointers: `info_ptr`, `name_ptr`, `text_ptr`
+(heap memory) and `parse_info_txt` (a function).  They mean nothing
+outside the process that wrote the file.  Address space layout
+randomization changes them on every run, and another build has other
+code addresses anyway.  The rest of the file is the same in every run,
+whatever the `--locale` (the game sets its own locale).
+
+So the reference files have zeros there, and fresh files need the same
+before they are compared:
+
+```
+python3 - DIR/*.raw <<'EOF'
+import struct, sys
+for name in sys.argv[1:]:
+    with open(name, 'r+b') as f:
+        if struct.unpack('<Q', f.read(16)[8:])[0] != 72:
+            sys.exit(name + ': not a 72-byte .raw header')
+        f.seek(40)
+        f.write(bytes(32))
+EOF
+```
+
+### Making the reference data again
+
+From the top of the working tree:
+
+```
+REF=$(mktemp -d)
+git ls-files -z --cached --others --exclude-standard |
+    tar --null -T - -cf - | tar -xpf - -C "$REF"
+(cd "$REF" &&
+    LC_ALL=C sed -i.orig 's/ru_RU\.koi8r/ru_RU.KOI8-R/' src/main.c &&
+    ./configure && make)
+tests/ptyrun.py --game "$REF/src/angband" --lib "$REF/lib" \
+    --locale ru_RU.KOI8-R --encoding koi8-r \
+    --keys-file tests/birth-keys.txt --timeout 60 \
+    --expect 'Провалы Ангбэнда' --expect 'Сохранение... сделано.' \
+    --keep-lib "$REF/run" -- -mgcu -n -uTest
+```
+
+Copy the tree with `tar` as shown.  `git clone` does not keep the
+modification times, and `rsync` on macOS (openrsync) rounds them to whole
+seconds; then `make` may find `configure` or a `Makefile.in` out of date
+and try to run autoconf and automake again.
+
+Then zero the pointers in `"$REF"/run/data/*.raw` (the command above).
+`tests/compare-raw.sh "$REF/run/data"` then reports `same` for all 13
+files: the result does not change from run to run.  To replace the
+reference, copy these files to `tests/ref-raw/` and write the sums there
+with `shasum -a 256 *.raw > SHA256SUMS` (on Linux: `sha256sum`);
+`shasum -a 256 -c SHA256SUMS` (`sha256sum -c`) checks them.
+
+### The savefile
+
+`tests/ref-save/501.Test` holds the character made by
+`tests/birth-keys.txt` with the build above: Test, a female human mage of
+level 1, in the town.
+
+- The game names a savefile `lib/save/<uid>.<name>` (`process_player_name()`
+  in `src/files.c`; `SAVEFILE_USE_UID` is defined on Unix).  `<uid>` is
+  the user ID of whoever runs the game: 501 is the first user on macOS.
+  `<name>` comes from `-u<name>` (without it, from the login name), not
+  from the name typed during character creation.  The file itself holds
+  no user ID, so another user copies it to `lib/save/$(id -u).Test` (in a
+  container that runs as root: `0.Test`) and starts the game with
+  `-uTest`.
+- Running `birth-keys.txt` again gives another savefile, so the file is
+  for load tests, not for comparison.  The game seeds its random number
+  generator from the time and the process ID (`play_game()` in
+  `src/dungeon.c`), so every run rolls other stats, gold, history, town
+  and shop stock.  The file also records the time it was saved, and its
+  bytes are XOR-chained, so two files differ from the first changed byte
+  on.  Only what the keys choose stays the same: name, sex, race and
+  class.
+
+Load it with the build above.  `C` opens the character screen, `c` asks
+for a new name with the current one as the default, and Escape cancels:
+
+```
+cp -R "$REF/lib" "$REF/lib-save"
+cp tests/ref-save/501.Test "$REF/lib-save/save/$(id -u).Test"
+tests/ptyrun.py --game "$REF/src/angband" --lib "$REF/lib-save" \
+    --locale ru_RU.KOI8-R --encoding koi8-r \
+    --keys '\p{3}\s' --keys C --keys c --keys '\e' --keys '\e' \
+    --keys '^x' --keys '\p{2}\e' --timeout 60 \
+    --expect 'Введите имя для вашего героя: Test' --expect 'Класс  Маг' \
+    -- -mgcu -uTest
+```
+
+The name line of the character sheet itself (`Имя    Test`) is garbled in
+this build on macOS.  The town walls are the byte 0x91
+(`lib/pref/font-gcu.prf`), which is not printable in the macOS locale
+`ru_RU.KOI8-R`, so curses prints it as `~Q`, two cells instead of one.
+The map on the screen no longer matches what the game thinks is there,
+and the sheet is drawn over the map by changing only the cells the game
+thinks are different.  The name prompt is drawn on the message line,
+which has no walls.
