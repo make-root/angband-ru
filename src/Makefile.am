@@ -4,6 +4,11 @@ SUBDIRS = lua
 
 bin_PROGRAMS = angband
 
+## The character set options from configure (see configure.in).  In
+## AM_CFLAGS, not in CFLAGS, they stay when "make CFLAGS=..." replaces
+## CFLAGS.  The sources in lua/ are plain ASCII and do not need them.
+AM_CFLAGS = $(ANGBAND_CHARSET_CFLAGS)
+
 WRES = windres
 
 SUFFIXES = .rc

@@ -58,16 +58,23 @@ dnl so string and character constants must become the same KOI8-R bytes
 dnl in the program.  The compiler is told the character sets with
 dnl -finput-charset and -fexec-charset.  GCC accepts KOI8-R there; clang
 dnl (cc and gcc on macOS) accepts only UTF-8, so it cannot build the game.
-angband_charset_flags="-finput-charset=KOI8-R -fexec-charset=KOI8-R"
-AC_MSG_CHECKING([whether the C compiler accepts $angband_charset_flags])
-CFLAGS="$CFLAGS $angband_charset_flags"
+dnl The flags are substituted as ANGBAND_CHARSET_CFLAGS, which
+dnl src/Makefile.am puts into AM_CFLAGS.  They stay out of CFLAGS, because
+dnl "make CFLAGS=..." replaces CFLAGS and would drop them; CFLAGS holds
+dnl them only for the check.
+ANGBAND_CHARSET_CFLAGS="-finput-charset=KOI8-R -fexec-charset=KOI8-R"
+AC_MSG_CHECKING([whether the C compiler accepts $ANGBAND_CHARSET_CFLAGS])
+angband_save_CFLAGS="$CFLAGS"
+CFLAGS="$CFLAGS $ANGBAND_CHARSET_CFLAGS"
 AC_COMPILE_IFELSE([AC_LANG_PROGRAM([], [])],
   [AC_MSG_RESULT([yes])],
   [AC_MSG_RESULT([no])
    AC_MSG_ERROR([the C compiler ($CC) does not accept
-$angband_charset_flags.  Angband must be built with GCC.
+$ANGBAND_CHARSET_CFLAGS.  Angband must be built with GCC.
 On macOS, cc and gcc are Apple clang: install GCC from Homebrew and run
 CC=gcc-16 ./configure (see BUILDING.md).])])
+CFLAGS="$angband_save_CFLAGS"
+AC_SUBST(ANGBAND_CHARSET_CFLAGS)
 
 dnl Checks for libraries.
 

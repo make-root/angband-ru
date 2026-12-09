@@ -7,14 +7,15 @@ program, on macOS and on Linux.
 ## Requirements
 
 - **GCC.**  The game keeps its text in memory in KOI8-R, so the string
-  and character constants in the program must be KOI8-R bytes.
-  `configure` adds `-finput-charset=KOI8-R -fexec-charset=KOI8-R` to
-  `CFLAGS`: the first option names the character set of the C sources,
-  the second one the character set of the constants in the program.
-  GCC accepts any character set that its iconv knows.  Clang accepts
-  only UTF-8 there, so it cannot build the game.  `configure` checks
-  that the compiler accepts these options, and stops with an error if
-  it does not.  Tested with GCC 16.2 on macOS and GCC 14.2 on Debian 13.
+  and character constants in the program must be KOI8-R bytes.  The
+  game's sources are compiled with `-finput-charset=KOI8-R
+  -fexec-charset=KOI8-R`: the first option names the character set of
+  the C sources, the second one the character set of the constants in
+  the program.  GCC accepts any character set that its iconv knows.
+  Clang accepts only UTF-8 there, so it cannot build the game.
+  `configure` checks that the compiler accepts these options, and stops
+  with an error if it does not.  Tested with GCC 16.2 on macOS and GCC
+  14.2 on Debian 13.
 - **ncurses** with its headers.
 - `make` and a POSIX shell.
 
@@ -53,6 +54,24 @@ sudo apt-get install gcc make libncurses-dev
 ./configure
 make
 ```
+
+
+## Compiler options
+
+The character set options are not in `CFLAGS`.  `configure` puts them
+into the make variable `ANGBAND_CHARSET_CFLAGS`, and `src/Makefile.am`
+adds that to `AM_CFLAGS`, which make passes to the compiler together
+with `CFLAGS`.  So `CFLAGS` can be replaced on the command line, for
+example for a debug build, and the options stay:
+
+```
+make clean
+make CFLAGS="-O0 -g"
+```
+
+Only the game in `src/` gets the options.  The sources in `src/lua/`
+(the Lua library and `tolua`) are plain ASCII, so the options would
+not change a byte there, and they are built without them.
 
 
 ## The result

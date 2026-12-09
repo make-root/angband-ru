@@ -647,6 +647,7 @@ build_os
 build_vendor
 build_cpu
 build
+ANGBAND_CHARSET_CFLAGS
 RANLIB
 am__fastdepCC_FALSE
 am__fastdepCC_TRUE
@@ -5220,10 +5221,11 @@ if test "$GCC" = yes; then
   CFLAGS="$CFLAGS -fno-strength-reduce"
 fi
 
-angband_charset_flags="-finput-charset=KOI8-R -fexec-charset=KOI8-R"
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking whether the C compiler accepts $angband_charset_flags" >&5
-printf %s "checking whether the C compiler accepts $angband_charset_flags... " >&6; }
-CFLAGS="$CFLAGS $angband_charset_flags"
+ANGBAND_CHARSET_CFLAGS="-finput-charset=KOI8-R -fexec-charset=KOI8-R"
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking whether the C compiler accepts $ANGBAND_CHARSET_CFLAGS" >&5
+printf %s "checking whether the C compiler accepts $ANGBAND_CHARSET_CFLAGS... " >&6; }
+angband_save_CFLAGS="$CFLAGS"
+CFLAGS="$CFLAGS $ANGBAND_CHARSET_CFLAGS"
 
 cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
@@ -5244,12 +5246,14 @@ else case e in #(
   e) { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
 printf '%s\n' "no" >&6; }
    as_fn_error $? "the C compiler ($CC) does not accept
-$angband_charset_flags.  Angband must be built with GCC.
+$ANGBAND_CHARSET_CFLAGS.  Angband must be built with GCC.
 On macOS, cc and gcc are Apple clang: install GCC from Homebrew and run
 CC=gcc-16 ./configure (see BUILDING.md)." "$LINENO" 5 ;;
 esac
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
+CFLAGS="$angband_save_CFLAGS"
+
 
 
 

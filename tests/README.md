@@ -246,9 +246,10 @@ that skip bytes are not the same in BSD and GNU `cmp`.
 ## Reference data
 
 Made by task T0.3 from the unmodified game: the KOI8-R sources and `lib/`
-as imported in task T0.1, built with `./configure && make` in a temporary
-copy of the tree.  The copy had one change, which is not committed:
-`src/main.c` asks for the locale `ru_RU.KOI8-R` instead of `ru_RU.koi8r`.
+as imported in task T0.1 (commit `094e877`), built with `./configure &&
+make` in a temporary copy of the tree.  The copy had one change, which
+is not committed: `src/main.c` asks for the locale `ru_RU.KOI8-R`
+instead of `ru_RU.koi8r`.
 macOS knows only the first name; without the change the game stays in
 the C locale and cannot read its data (the first example under
 "Examples" above).
@@ -278,12 +279,14 @@ sums (see below).
 
 ### Making the reference data again
 
-From the top of the working tree:
+The reference comes from the unmodified game, that is from commit
+`094e877` (task T0.1), not from the current tree: the later tasks change
+the game, and from task T1.1 on `configure` wants GCC.  From the top of
+the working tree:
 
 ```
 REF=$(mktemp -d)
-git ls-files -z --cached --others --exclude-standard |
-    tar --null -T - -cf - | tar -xpf - -C "$REF"
+git archive 094e877 | tar -x -C "$REF"
 (cd "$REF" &&
     LC_ALL=C sed -i.orig 's/ru_RU\.koi8r/ru_RU.KOI8-R/' src/main.c &&
     ./configure && make)
@@ -294,10 +297,14 @@ tests/ptyrun.py --game "$REF/src/angband" --lib "$REF/lib" \
     --keep-lib "$REF/run" -- -mgcu -n -uTest
 ```
 
-Copy the tree with `tar` as shown.  `git clone` does not keep the
-modification times, and `rsync` on macOS (openrsync) rounds them to whole
-seconds; then `make` may find `configure` or a `Makefile.in` out of date
-and try to run autoconf and automake again.
+- `git archive` gives every file the same modification time, the time
+  of the commit.  So `make` finds `configure` and the `Makefile.in`
+  files up to date and does not run autoconf and automake.
+- The `configure` of that commit does not check the character set
+  options of the compiler, so a plain `./configure` builds the game
+  with Apple clang on macOS too.
+- The commit has no `tests/`: `ptyrun.py`, `birth-keys.txt` and
+  `compare-raw.sh` come from the working tree.
 
 `tests/compare-raw.sh "$REF/run/data"` then reports `same` for all 13
 files: apart from the header pointers, the result does not change from
@@ -393,9 +400,18 @@ stops with "bind source path does not exist".
    two.
 2. Starts a container (`docker run --rm`, without network) with the
    repository mounted read-only at `/src`, and copies the files that
-   git knows to `/build` the same way as under "Making the reference
-   data again": `git ls-files` (tracked files, and untracked files that
-   are not ignored) and `tar`, which keeps the modification times.
+   git knows (tracked files, and untracked files that are not ignored)
+   to `/build` with `tar`, which keeps the modification times.  At the
+   top of a tree the same copy is made by
+
+   ```
+   git ls-files -z --cached --others --exclude-standard |
+       tar --null -T - -cf - | tar -xpf - -C DIR
+   ```
+
+   `git clone` does not keep the modification times, and `rsync` on
+   macOS (openrsync) rounds them to whole seconds; then `make` may find
+   `configure` or a `Makefile.in` out of date (see the next step).
    Build products of the host (Makefiles with host paths, macOS object
    files) are ignored files, so they are not copied.
 3. Runs `./configure && make` in `/build`.  The output goes to
