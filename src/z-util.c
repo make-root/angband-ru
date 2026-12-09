@@ -12,6 +12,8 @@
 
 #include "z-util.h"
 
+#include "z-koi8.h"
+
 
 
 /*
@@ -256,74 +258,67 @@ void core(cptr str)
 	quit("core() failed");
 }
 
-/* Replaces for buggy WinBlows! */
+/*
+ * Character classes and case of the text of the game, which is KOI8-R
+ * (see "z-util.h").  They come from the tables of z-koi8.c, not from
+ * <ctype.h>, whose answers depend on the system and the locale.  For
+ * example, on macOS:
+ *   - the C locale knows no Russian letters;
+ *   - a UTF-8 locale takes the bytes 0x80-0xFF for Latin-1, so the small
+ *     letter a (0xC1) is "lowercased" into 0xE1, the capital A;
+ *   - the KOI8-R locale takes most of 0x80-0xBF for non-printable;
+ *   - in any locale, a negative argument (a byte above 0x7F in a signed
+ *     char) is neither a letter nor printable.
+ */
 int a_toupper(int c)
 {
-#ifdef WINDOWS
-	if (c >= 'а' && c <= 'я')
-		return c - 32;
-	else if ((unsigned char)c >= 128)
-		return c;
-	else
-#endif
-		return toupper(c);
+	return (koi8_toupper(c));
 }
 
 int a_tolower(int c)
 {
-#ifdef WINDOWS
-	if (c >= 'А' && c <= 'Я')
-		return c + 32;
-	else if ((unsigned char)c >= 128)
-		return c;
-	else
-#endif
-		return tolower(c);
+	return (koi8_tolower(c));
 }
 
 int a_isupper(int c)
 {
-#ifdef WINDOWS
-	if (c >= 'А' && c <= 'Я')
-		return TRUE;
-	else if ((unsigned char)c >= 128)
-		return FALSE;
-	else
-#endif
-		return isupper(c);
+	return (koi8_isupper(c));
 }
 
 int a_islower(int c)
 {
-#ifdef WINDOWS
-	if (c >= 'а' && c <= 'я')
-		return TRUE;
-	else if ((unsigned char)c >= 128)
-		return FALSE;
-	else
-#endif
-		return islower(c);
+	return (koi8_islower(c));
 }
 
 int a_isalpha(int c)
 {
-#ifdef WINDOWS
-	if ((c >= 'А' && c <= 'Я') || (c >= 'а' && c <= 'я'))
-		return TRUE;
-	else if ((unsigned char)c >= 128)
-		return FALSE;
-	else
-#endif
-		return isalpha(c);
+	return (koi8_isalpha(c));
 }
-	
+
 int a_isprint(int c)
 {
-#ifdef WINDOWS
-	if ((unsigned char)c >= 128 && (unsigned char)c <= 255)
-		return TRUE;
-	else
-#endif
-		return isprint(c);
+	return (koi8_isprint(c));
+}
+
+/*
+ * White space: only the six ASCII characters, as in the C locale.  In
+ * KOI8-R the no-break space (0x9A) is not white space either, and 0xA0
+ * is a box drawing character, though a UTF-8 locale of macOS takes it
+ * for the Latin-1 no-break space, which is white space there.
+ */
+int a_isspace(int c)
+{
+	c &= 0xFF;
+
+	return ((c == ' ') || ((c >= '\t') && (c <= '\r')));
+}
+
+/*
+ * Control characters: 0x00-0x1F and 0x7F, the bytes that are not
+ * printable in KOI8-R.
+ */
+int a_iscntrl(int c)
+{
+	return (!koi8_isprint(c));
 }
 

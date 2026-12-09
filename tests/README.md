@@ -175,16 +175,22 @@ game simply ends with the timeout.  Give such runs a short `--timeout`.
 
 ### Examples
 
-The known start-up failure of the unmodified build on macOS: macOS has
-no locale named `ru_RU.koi8r`, which `src/main.c` asks for, so the game
-stays in the C locale, and `my_fgets()` drops the Russian names in
-`terrain.txt`.  Two Escapes close the two `-далее-` prompts, then the
-game exits with status 1:
+The known start-up failure of the unmodified game on macOS (commit
+`094e877`, built in `$REF` as under "Making the reference data again",
+but without the change of the locale name): macOS has no locale named
+`ru_RU.koi8r`, which `src/main.c` asks for, so the game stays in the C
+locale, where `<ctype.h>` takes no byte above 0x7F for printable, and
+`my_fgets()` drops the Russian names in `terrain.txt`.  Two Escapes
+close the two `-далее-` prompts, then the game exits with status 1:
 
 ```
-tests/ptyrun.py --encoding koi8-r --expect terrain.txt \
-    --keys '\e' --keys '\e' -- -mgcu
+tests/ptyrun.py --game "$REF/src/angband" --lib "$REF/lib" \
+    --encoding koi8-r --expect terrain.txt --keys '\e' --keys '\e' -- -mgcu
 ```
+
+From task T2.2 on, the game takes the character classes and case from
+its own KOI8-R tables (`a_isprint()` and the others in `src/z-util.c`),
+not from the locale, so it reads its data in any locale.
 
 Keep the lib copy and compare the data caches with the reference
 (`compare-raw.sh` skips the pointers in the file headers, see "Pointers
@@ -302,11 +308,12 @@ takes about 50 seconds on macOS and 25 in the container.
 
 Comments and code that is not compiled do not reach the assembly code.
 The Russian text of `main-win.c` and of the `WINDOWS` branches in
-`z-util.c` is under `#ifdef WINDOWS`, that of `use-obj.c` and
-`x-spell.c` under `#ifndef USE_SCRIPT` (this build defines
-`USE_SCRIPT`), and that of `main-gcu.c` is a comment.  For such text the
-check is that the conversion is lossless: `iconv -f UTF-8 -t KOI8-R` of
-every converted file gives the bytes of REVISION.
+`z-util.c` (removed in task T2.2) is under `#ifdef WINDOWS`, that of
+`use-obj.c` and `x-spell.c` under `#ifndef USE_SCRIPT` (this build
+defines `USE_SCRIPT`), and that of `main-gcu.c` is a comment.  For such
+text the check is that the conversion is lossless:
+`iconv -f UTF-8 -t KOI8-R` of every converted file gives the bytes of
+REVISION.
 
 In the Linux container the build directory `/build` has no `.git`, so
 run the script of the mounted repository, `/src/tests/compare-asm.sh`;
@@ -334,6 +341,7 @@ is no need to configure or build the game first.
 | Program | What it tests |
 |---|---|
 | `test_koi8` | `src/z-koi8.c`: the KOI8-R table against `iconv(3)`; all 256 bytes through UTF-8 and back; `ucs_to_koi8()` of every code point; the replacements of characters that KOI8-R does not have; the case of the 33 Russian letters; the classes and the case of all 256 bytes; `koi8_letter_index()`; every valid UTF-8 character; bad UTF-8; results cut to the size of the buffer; conversion in place |
+| `test_util` | `src/z-util.c` (built with `src/z-koi8.c`): `a_isalpha()`, `a_isupper()`, `a_islower()`, `a_isprint()`, `a_toupper()` and `a_tolower()` give what the `koi8_*` functions give, for every byte, also as a signed char; `a_isspace()` is true for the six ASCII white space characters only, `a_iscntrl()` for 0x00-0x1F and 0x7F only; ASCII as `<ctype.h>` in the C locale; `my_stricmp()` and `my_strnicmp()` of Russian letters; the same answers in other locales |
 
 - The programs are compiled the way make compiles the game in `src/`:
   with GCC and `-finput-charset=UTF-8 -fexec-charset=KOI8-R` (see
@@ -346,6 +354,16 @@ is no need to configure or build the game first.
 - `test_koi8` compares with `iconv(3)`.  It is in the C library on Linux
   (glibc) and in libiconv on macOS; the script finds out whether the
   programs need `-liconv`.
+- `test_util` runs its tests again in each of the locales `C`,
+  `ru_RU.UTF-8`, `ru_RU.KOI8-R` and `ru_RU.koi8r` that the system has,
+  and the `a_*` functions must give the same answers in all of them.  A
+  locale that the system does not have is skipped, with a line that
+  says so: macOS has no `ru_RU.koi8r`, while glibc knows its KOI8-R
+  locale under both names.  For each locale the test also prints for
+  how many of the 256 bytes `<ctype.h>` gives other answers, which shows
+  that the locale was really changed: 128 in the C locale, 62 in the
+  KOI8-R locale of macOS (most of 0x80-0xBF is not printable there), 0
+  in that of glibc.
 - Everything is built in a temporary directory (in `$TMPDIR`, default
   `/tmp`), which is removed at the end; the tree is not changed.
 - A test program prints `ok` or `FAILED` for every test function, with
@@ -370,8 +388,9 @@ quietly puts ASCII in place of a character that KOI8-R does not have
 (`<<` for «, see `BUILDING.md`).  A test of such characters would then
 test the wrong input.  So write the bytes above 0x7F of test data as
 `\x` escapes: the compiler takes an escape as the byte it names,
-whatever `-fexec-charset` says.  `test_koi8.c` is plain ASCII, and it
-compiles to the same code with and without the character set options.
+whatever `-fexec-charset` says.  The test sources are plain ASCII, so
+they compile to the same code with and without the character set
+options.
 A `\x` escape takes all the hex digits that follow it, so end the
 literal after the escape when a hex digit comes next: `"\xD0\x96" "A"`.
 
@@ -416,7 +435,9 @@ and bytes 40-71 are four pointers: `info_ptr`, `name_ptr`, `text_ptr`
 outside the process that wrote the file.  Address space layout
 randomization changes them on every run, and another build has other
 code addresses anyway.  The rest of the file is the same in every run,
-whatever the `--locale` (the game sets its own locale).
+whatever the `--locale`: the unmodified game sets its own locale, and
+from task T2.2 on the game reads its data with its own KOI8-R
+character tables.
 
 So `compare-raw.sh` does not compare these bytes.  The reference files
 have zeros there, so that the reference made again has the same SHA-256
@@ -658,7 +679,9 @@ Found in task T0.5 with the unmodified game in the container (Debian
   cells each; it never uses the `M-` notation.  To run the unmodified game in the C
   locale on Linux, hide the locales from it with `--env
   LOCPATH=/nonexistent` (with `LOCPATH` set, glibc does not use its
-  locale archive).  It then stops at `terrain.txt`, as on macOS.
+  locale archive).  It then stops at `terrain.txt`, as on macOS.  From
+  task T2.2 on the game loads its data there too, and the data caches
+  are the same as the reference.
 - At the end of the output Linux reports `EIO` instead of end of file.
   `ptyrun.py` takes it for end of file: it reads the output to the end
   (the terminal reset of `endwin()` included) and finishes as soon as

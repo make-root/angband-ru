@@ -536,7 +536,7 @@ size_t vstrnfmt(char *buf, size_t max, cptr fmt, va_list vp)
 			for (q = 0; tmp[q]; q++)
 			{
 				/* Notice first non-space */
-				if (!isspace((byte)tmp[q]))
+				if (!a_isspace((byte)tmp[q]))
 				{
 					/* Capitalize if possible */
 					if (a_islower(tmp[q]))

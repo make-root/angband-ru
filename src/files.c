@@ -130,13 +130,13 @@ static s16b tokenize_whitespace(char *buf, s16b num, char **tokens)
 		char *t;
 
 		/* Skip leading whitespace */
-		for ( ; *s && isspace((unsigned char)*s); ++s) /* loop */;
+		for ( ; *s && a_isspace((unsigned char)*s); ++s) /* loop */;
 
 		/* All done */
 		if (!*s) break;
 
 		/* Find next whitespace, if any */
-		for (t = s; *t && !isspace((unsigned char)*t); ++t) /* loop */;
+		for (t = s; *t && !a_isspace((unsigned char)*t); ++t) /* loop */;
 
 		/* Nuke and advance (if necessary) */
 		if (*t) *t++ = '\0';
@@ -308,7 +308,7 @@ errr process_pref_file_command(char *buf)
 	if (!buf[0]) return (0);
 
 	/* Skip "blank" lines */
-	if (isspace((unsigned char)buf[0])) return (0);
+	if (a_isspace((unsigned char)buf[0])) return (0);
 
 	/* Skip comments */
 	if (buf[0] == '#') return (0);
@@ -696,7 +696,7 @@ static cptr process_pref_file_expr(char **sp, char *fp)
 	s = (*sp);
 
 	/* Skip spaces */
-	while (isspace((unsigned char)*s)) s++;
+	while (a_isspace((unsigned char)*s)) s++;
 
 	/* Save start */
 	b = s;
@@ -922,7 +922,7 @@ static errr process_pref_file_aux(cptr name)
 		if (!buf[0]) continue;
 
 		/* Skip "blank" lines */
-		if (isspace((unsigned char)buf[0])) continue;
+		if (a_isspace((unsigned char)buf[0])) continue;
 
 		/* Skip comments */
 		if (buf[0] == '#') continue;
@@ -2972,7 +2972,7 @@ void process_player_name(bool sf)
 		char c = op_ptr->full_name[i];
 
 		/* No control characters */
-		if (iscntrl((unsigned char)c))
+		if (a_iscntrl((unsigned char)c))
 		{
 			/* Illegal characters */
 			quit_fmt("Неправильный символ (0x%02X) в имени героя", c);
@@ -3742,10 +3742,10 @@ static void display_scores_aux(int from, int to, int note, high_score *score)
 			mdun = atoi(the_score.max_dun);
 
 			/* Hack -- extract the gold and such */
-			for (user = the_score.uid; isspace((unsigned char)*user); user++) /* loop */;
-			for (when = the_score.day; isspace((unsigned char)*when); when++) /* loop */;
-			for (gold = the_score.gold; isspace((unsigned char)*gold); gold++) /* loop */;
-			for (aged = the_score.turns; isspace((unsigned char)*aged); aged++) /* loop */;
+			for (user = the_score.uid; a_isspace((unsigned char)*user); user++) /* loop */;
+			for (when = the_score.day; a_isspace((unsigned char)*when); when++) /* loop */;
+			for (gold = the_score.gold; a_isspace((unsigned char)*gold); gold++) /* loop */;
+			for (aged = the_score.turns; a_isspace((unsigned char)*aged); aged++) /* loop */;
 
 			/* Clean up standard encoded form of "when" */
 			if ((*when == '@') && strlen(when) == 9)
