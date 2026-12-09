@@ -5221,14 +5221,17 @@ if test "$GCC" = yes; then
   CFLAGS="$CFLAGS -fno-strength-reduce"
 fi
 
-ANGBAND_CHARSET_CFLAGS="-finput-charset=KOI8-R -fexec-charset=KOI8-R"
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking whether the C compiler accepts $ANGBAND_CHARSET_CFLAGS" >&5
-printf %s "checking whether the C compiler accepts $ANGBAND_CHARSET_CFLAGS... " >&6; }
+ANGBAND_CHARSET_CFLAGS="-finput-charset=UTF-8 -fexec-charset=KOI8-R"
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking whether the C compiler turns UTF-8 text into KOI8-R with $ANGBAND_CHARSET_CFLAGS" >&5
+printf %s "checking whether the C compiler turns UTF-8 text into KOI8-R with $ANGBAND_CHARSET_CFLAGS... " >&6; }
 angband_save_CFLAGS="$CFLAGS"
 CFLAGS="$CFLAGS $ANGBAND_CHARSET_CFLAGS"
 
 cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
+
+/* CYRILLIC SMALL LETTER A: D0 B0 in UTF-8, C1 in KOI8-R. */
+typedef char angband_koi8r_check[('а' & 0xFF) == 0xC1 ? 1 : -1];
 
 int
 main (void)
@@ -5246,7 +5249,8 @@ else case e in #(
   e) { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
 printf '%s\n' "no" >&6; }
    as_fn_error $? "the C compiler ($CC) does not accept
-$ANGBAND_CHARSET_CFLAGS.  Angband must be built with GCC.
+$ANGBAND_CHARSET_CFLAGS, or does not turn UTF-8
+text into KOI8-R with them.  Angband must be built with GCC.
 On macOS, cc and gcc are Apple clang: install GCC from Homebrew and run
 CC=gcc-16 ./configure (see BUILDING.md)." "$LINENO" 5 ;;
 esac

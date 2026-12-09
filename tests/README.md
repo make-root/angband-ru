@@ -8,6 +8,7 @@ on macOS and Linux.
 |---|---|
 | `tests/ptyrun.py` | runs the game in a pseudo-terminal on a temporary copy of `lib/`, sends keys, looks for expected text |
 | `tests/compare-raw.sh` | compares the data caches `lib/data/*.raw` with the reference copies in `tests/ref-raw/`, except the pointers in the file headers |
+| `tests/compare-asm.sh` | compares the assembly code of the UTF-8 C sources with that of the KOI8-R sources of a git revision |
 | `tests/birth-keys.txt` | keys for `ptyrun.py` that create a character, save the game and quit |
 | `tests/ref-raw/`, `tests/ref-save/` | reference data from the unmodified game (see "Reference data") |
 | `tests/linux/run.sh` | builds the game in a Linux container and runs tests there (see "Linux container") |
@@ -241,6 +242,81 @@ The script prints a status for every file and a summary:
 
 The bytes are compared by `python3`, not by `cmp`: the `cmp` options
 that skip bytes are not the same in BSD and GNU `cmp`.
+
+
+## tests/compare-asm.sh
+
+```
+tests/compare-asm.sh REVISION
+```
+
+Checks the conversion of the C sources from KOI8-R to UTF-8 (task
+T1.2).  The game keeps its text in KOI8-R, and the UTF-8 sources are
+compiled with `-finput-charset=UTF-8 -fexec-charset=KOI8-R` (see
+`BUILDING.md`), so every string and character constant must come out
+as the same bytes as from the KOI8-R sources.  The script compiles
+every C file that make compiles to assembly code (`-S -g0`), once from
+the working tree and once from REVISION, a commit with the KOI8-R
+sources, and compares the two.  `3ed5ef4` is the last such commit.
+
+1. It copies the files that git knows from the working tree to a
+   temporary directory, the same way as `tests/linux/run.sh`, and runs
+   `./configure` there.  The Lua bindings `src/l-*.c` are not in git:
+   make builds `src/lua/` and generates them with its `tolua`, as in a
+   real build.
+2. It unpacks `src/` of REVISION with `git archive`, adds
+   `src/autoconf.h` of the configured copy, and generates the
+   `src/l-*.c` of REVISION from its `src/l-*.pkg` with the same `tolua`
+   and the same commands.
+3. The files are `angband_SOURCES` (with `ANGBAND_OBJS`, the objects
+   that configure may add) of `src/Makefile.am`, and `liblua_a_SOURCES`
+   and `tolua_SOURCES` of `src/lua/Makefile.am`: 57 and 32 files.  The
+   command is `COMPILE` of the Makefile in that directory, so `-D`, `-I`
+   and `CFLAGS` are the same for both trees:
+   - working tree: as make runs it, with the character set options from
+     configure (`ANGBAND_CHARSET_CFLAGS`) in `src/` and none in
+     `src/lua/`;
+   - REVISION: without `ANGBAND_CHARSET_CFLAGS`, followed by
+     `-finput-charset=KOI8-R -fexec-charset=KOI8-R`.
+4. The `.file` and `.ident` lines (file name, compiler version) are not
+   compared.
+
+Everything happens in a temporary directory (in `$TMPDIR`, default
+`/tmp`), which is removed at the end; the tree is not changed.  `CC`
+names the compiler, `gcc-16` by default; on Linux `CC=gcc`.  A run
+takes about 50 seconds on macOS and 25 in the container.
+
+| Status | Meaning |
+|---|---|
+| `same` | the same assembly code |
+| `DIFFERENT` | other assembly code; the start of the diff follows |
+| `MISSING` | the file is not in REVISION |
+| `ERROR` | the file could not be compiled or generated |
+
+| Exit status | Meaning |
+|---|---|
+| 0 | every file has the same assembly code |
+| 1 | some file has not |
+| 2 | usage error, unknown revision, no compiler, or the copy, configure or the build of `src/lua/` failed |
+
+Comments and code that is not compiled do not reach the assembly code.
+The Russian text of `main-win.c` and of the `WINDOWS` branches in
+`z-util.c` is under `#ifdef WINDOWS`, that of `use-obj.c` and
+`x-spell.c` under `#ifndef USE_SCRIPT` (this build defines
+`USE_SCRIPT`), and that of `main-gcu.c` is a comment.  For such text the
+check is that the conversion is lossless: `iconv -f UTF-8 -t KOI8-R` of
+every converted file gives the bytes of REVISION.
+
+In the Linux container the build directory `/build` has no `.git`, so
+run the script of the mounted repository, `/src/tests/compare-asm.sh`;
+it only reads the tree.  git refuses `/src`, which belongs to another
+user, unless it is marked safe; the `GIT_CONFIG_*` variables do that
+for this command only:
+
+```
+tests/linux/run.sh 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory \
+    GIT_CONFIG_VALUE_0=/src CC=gcc /src/tests/compare-asm.sh 3ed5ef4'
+```
 
 
 ## Reference data

@@ -6,16 +6,17 @@ program, on macOS and on Linux.
 
 ## Requirements
 
-- **GCC.**  The game keeps its text in memory in KOI8-R, so the string
-  and character constants in the program must be KOI8-R bytes.  The
-  game's sources are compiled with `-finput-charset=KOI8-R
-  -fexec-charset=KOI8-R`: the first option names the character set of
-  the C sources, the second one the character set of the constants in
-  the program.  GCC accepts any character set that its iconv knows.
-  Clang accepts only UTF-8 there, so it cannot build the game.
-  `configure` checks that the compiler accepts these options, and stops
-  with an error if it does not.  Tested with GCC 16.2 on macOS and GCC
-  14.2 on Debian 13.
+- **GCC.**  The C sources are UTF-8, but the game keeps its text in
+  memory in KOI8-R, so the string and character constants in the
+  program must be KOI8-R bytes.  The game's sources are compiled with
+  `-finput-charset=UTF-8 -fexec-charset=KOI8-R`: the first option names
+  the character set of the C sources, the second one the character set
+  of the constants in the program.  GCC accepts any character set that
+  its iconv knows.  Clang accepts only UTF-8 there, so it cannot build
+  the game.  `configure` checks that the compiler accepts these options
+  and that with them the UTF-8 letter U+0430 (Cyrillic small a) becomes
+  the KOI8-R byte 0xC1, and stops with an error if not.  Tested with GCC
+  16.2 on macOS and GCC 14.2 on Debian 13.
 - **ncurses** with its headers.
 - `make` and a POSIX shell.
 
@@ -72,6 +73,22 @@ make CFLAGS="-O0 -g"
 Only the game in `src/` gets the options.  The sources in `src/lua/`
 (the Lua library and `tolua`) are plain ASCII, so the options would
 not change a byte there, and they are built without them.
+
+
+## Text in the C sources
+
+The C sources are UTF-8, but a string or character constant can hold
+only characters that KOI8-R has: the Russian letters with ё and Ё, box
+drawing, and a few signs such as °, ÷, ≤, ©.  With another character
+GCC on Linux stops with the error "converting to execution character
+set".  GCC on macOS uses the iconv of the system, which quietly puts
+ASCII in place of many such characters (`<<` for «, `No` for №, `-`
+for —, `"a` for ä) and stops only at the others.  So check new text
+with a build on Linux, for example `tests/linux/run.sh`.
+
+`tests/compare-asm.sh` checks that the UTF-8 sources compile to the
+same program as the KOI8-R sources before the conversion (see
+`tests/README.md`).
 
 
 ## The result
