@@ -1,13 +1,13 @@
 # Test tools
 
 Tools for checking the game while it is converted to UTF-8.  They need
-Python 3.9 or newer (standard library only), bash and cmp, and work the
-same on macOS and Linux.
+Python 3.9 or newer (standard library only) and bash, and work the same
+on macOS and Linux.
 
 | Tool | What it does |
 |---|---|
 | `tests/ptyrun.py` | runs the game in a pseudo-terminal on a temporary copy of `lib/`, sends keys, looks for expected text |
-| `tests/compare-raw.sh` | compares the data caches `lib/data/*.raw` with the reference copies in `tests/ref-raw/` |
+| `tests/compare-raw.sh` | compares the data caches `lib/data/*.raw` with the reference copies in `tests/ref-raw/`, except the pointers in the file headers |
 | `tests/birth-keys.txt` | keys for `ptyrun.py` that create a character, save the game and quit |
 | `tests/ref-raw/`, `tests/ref-save/` | reference data from the unmodified game (see "Reference data") |
 
@@ -183,13 +183,12 @@ tests/ptyrun.py --encoding koi8-r --expect terrain.txt \
     --keys '\e' --keys '\e' -- -mgcu
 ```
 
-Keep the lib copy and compare the data caches with the reference.  The
-pointers in the file headers must be set to zero first (see "Pointers in
-the .raw headers" below):
+Keep the lib copy and compare the data caches with the reference
+(`compare-raw.sh` skips the pointers in the file headers, see "Pointers
+in the .raw headers" below):
 
 ```
 tests/ptyrun.py --encoding koi8-r --timeout 10 --keep-lib /tmp/run1 -- -mgcu
-# here: zero bytes 40-71 of /tmp/run1/data/*.raw
 tests/compare-raw.sh /tmp/run1/data
 ```
 
@@ -206,23 +205,41 @@ before every step.
 tests/compare-raw.sh DIR [REFDIR]
 ```
 
-Compares the `.raw` files in DIR, byte by byte with `cmp`, with the
-reference directory REFDIR (default: `tests/ref-raw/`).  Every reference
-file must have an identical copy in DIR, and DIR must have no other
-`.raw` files.  Files without the `.raw` extension in REFDIR (such as
-`SHA256SUMS`) are not used.  The script prints `same`, `DIFFERENT`,
-`MISSING` or `EXTRA` for every file and a summary.
+Compares the `.raw` files in DIR byte by byte with the reference
+directory REFDIR (default: `tests/ref-raw/`), except bytes 40-71 of every
+file: they are pointers that change from run to run (see "Pointers in
+the .raw headers" below).  Bytes are counted from 0.  Every reference
+file must have a copy in DIR with the same length and the same bytes
+0-39 and from 72 to the end, and DIR must have no other `.raw` files.
+Files without the `.raw` extension in REFDIR (such as `SHA256SUMS`) are
+not used.  Fresh files from the game are compared as they are, without
+any preparation.
+
+Before the comparison, both files of a pair must have the 72-byte header
+of a 64-bit little-endian system: at least 72 bytes, and `head_size`
+(bytes 8-15, little-endian) equal to 72.  Otherwise bytes 40-71 are not
+the pointers (on a 32-bit or big-endian system the header is laid out
+differently), and the file is `BADHEADER`.
+
+The script prints a status for every file and a summary:
 
 | Status | Meaning |
 |---|---|
-| 0 | all files are identical |
-| 1 | some file differs, is missing or is extra |
-| 2 | usage error, DIR does not exist, or there is no reference data |
+| `same` | same length, same bytes except bytes 40-71 |
+| `DIFFERENT` | another length, or another byte outside 40-71; the first such byte is shown |
+| `BADHEADER` | the file in DIR or the reference file (named in the reason) has no 72-byte header |
+| `MISSING` | the reference file has no copy in DIR |
+| `EXTRA` | a `.raw` file in DIR has no reference file |
+| `ERROR` | a file could not be read |
 
-The reference `tests/ref-raw/` comes from the unmodified game, with the
-pointers in the file headers set to zero (see "Reference data" below).
-The game writes real pointers there, so zero them in DIR before the
-comparison, or every file is `DIFFERENT`.
+| Exit status | Meaning |
+|---|---|
+| 0 | every file is `same` |
+| 1 | some file is not `same`, or is extra |
+| 2 | usage error, DIR does not exist, there is no reference data, or `python3` is not found |
+
+The bytes are compared by `python3`, not by `cmp`: the `cmp` options
+that skip bytes are not the same in BSD and GNU `cmp`.
 
 
 ## Reference data
@@ -254,20 +271,9 @@ randomization changes them on every run, and another build has other
 code addresses anyway.  The rest of the file is the same in every run,
 whatever the `--locale` (the game sets its own locale).
 
-So the reference files have zeros there, and fresh files need the same
-before they are compared:
-
-```
-python3 - DIR/*.raw <<'EOF'
-import struct, sys
-for name in sys.argv[1:]:
-    with open(name, 'r+b') as f:
-        if struct.unpack('<Q', f.read(16)[8:])[0] != 72:
-            sys.exit(name + ': not a 72-byte .raw header')
-        f.seek(40)
-        f.write(bytes(32))
-EOF
-```
+So `compare-raw.sh` does not compare these bytes.  The reference files
+have zeros there, so that the reference made again has the same SHA-256
+sums (see below).
 
 ### Making the reference data again
 
@@ -292,11 +298,27 @@ modification times, and `rsync` on macOS (openrsync) rounds them to whole
 seconds; then `make` may find `configure` or a `Makefile.in` out of date
 and try to run autoconf and automake again.
 
-Then zero the pointers in `"$REF"/run/data/*.raw` (the command above).
 `tests/compare-raw.sh "$REF/run/data"` then reports `same` for all 13
-files: the result does not change from run to run.  To replace the
-reference, copy these files to `tests/ref-raw/` and write the sums there
-with `shasum -a 256 *.raw > SHA256SUMS` (on Linux: `sha256sum`);
+files: apart from the header pointers, the result does not change from
+run to run.
+
+To replace the reference, first set the pointers in the new files to
+zero:
+
+```
+python3 - "$REF"/run/data/*.raw <<'EOF'
+import struct, sys
+for name in sys.argv[1:]:
+    with open(name, 'r+b') as f:
+        if struct.unpack('<Q', f.read(16)[8:])[0] != 72:
+            sys.exit(name + ': not a 72-byte .raw header')
+        f.seek(40)
+        f.write(bytes(32))
+EOF
+```
+
+Then copy these files to `tests/ref-raw/` and write the sums there with
+`shasum -a 256 *.raw > SHA256SUMS` (on Linux: `sha256sum`);
 `shasum -a 256 -c SHA256SUMS` (`sha256sum -c`) checks them.
 
 ### The savefile
