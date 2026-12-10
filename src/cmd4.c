@@ -10,6 +10,8 @@
 
 #include "angband.h"
 
+#include "z-koi8.h"
+
 
 /*
  *  Header and footer marker string for pref file dumps
@@ -19,6 +21,11 @@ static cptr dump_seperator = "#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#";
 
 /*
  * Remove old lines from pref files
+ *
+ * The lines of the file that are kept go through a temporary file and
+ * back.  my_fgets() reads both files as UTF-8, so both are written in
+ * UTF-8 too (text_fprintf()): the kept lines come back as my_fgets()
+ * read them, Russian text included.
  */
 static void remove_old_dump(cptr orig_file, cptr mark)
 {
@@ -106,7 +113,7 @@ static void remove_old_dump(cptr orig_file, cptr mark)
 		if (!between_marks)
 		{
 			/* Copy orginal line */
-			fprintf(tmp_fff, "%s\n", buf);
+			text_fprintf(tmp_fff, "%s\n", buf);
 		}
 	}
 
@@ -123,7 +130,7 @@ static void remove_old_dump(cptr orig_file, cptr mark)
 
 		while (!my_fgets(tmp_fff, buf, sizeof(buf)))
 		{
-			fprintf(orig_fff, "%s\n", buf);
+			text_fprintf(orig_fff, "%s\n", buf);
 		}
 
 		my_fclose(orig_fff);
@@ -2977,7 +2984,7 @@ static void do_cmd_knowledge_artifacts(void)
 	bool *okay;
 
 
-	/* Temporary file */
+	/* Temporary file, in UTF-8: show_file() reads it with my_fgets() */
 	fff = my_fopen_temp(file_name, sizeof(file_name));
 
 	/* Failure */
@@ -3078,7 +3085,7 @@ static void do_cmd_knowledge_artifacts(void)
 		}
 
 		/* Hack -- Build the artifact name */
-		fprintf(fff, "     %s\n", o_name);
+		text_fprintf(fff, "     %s\n", o_name);
 	}
 
 	/* Free the "okay" array */
@@ -3111,7 +3118,7 @@ static void do_cmd_knowledge_uniques(void)
 	char header[80];
 
 
-	/* Temporary file */
+	/* Temporary file, in UTF-8: show_file() reads it with my_fgets() */
 	fff = my_fopen_temp(file_name, sizeof(file_name));
 
 	/* Failure */
@@ -3156,7 +3163,7 @@ static void do_cmd_knowledge_uniques(void)
 		expand_rus_codes2(rname, (r_name + r_ptr->name), PAD_IMEN, 0, 1);
 
 		/* Print a message */
-		fprintf(fff, "     %-30s : %s\n",
+		text_fprintf(fff, "     %-30s : %s\n",
 			    rname,
 			    (dead ? "мертв" : "жив"));
 	}
@@ -3192,7 +3199,7 @@ static void do_cmd_knowledge_objects(void)
 	char file_name[1024];
 
 
-	/* Temporary file */
+	/* Temporary file, in UTF-8: show_file() reads it with my_fgets() */
 	fff = my_fopen_temp(file_name, sizeof(file_name));
 
 	/* Failure */
@@ -3222,7 +3229,7 @@ static void do_cmd_knowledge_objects(void)
 			object_desc_spoil(o_name, sizeof(o_name), i_ptr, FALSE, 0);
 
 			/* Print a message */
-			fprintf(fff, "     %s\n", o_name);
+			text_fprintf(fff, "     %s\n", o_name);
 		}
 	}
 
@@ -3253,7 +3260,7 @@ static void do_cmd_knowledge_kills(void)
 	u16b why = 4;
 
 
-	/* Temporary file */
+	/* Temporary file, in UTF-8: show_file() reads it with my_fgets() */
 	fff = my_fopen_temp(file_name, sizeof(file_name));
 
 	/* Failure */
@@ -3294,7 +3301,7 @@ static void do_cmd_knowledge_kills(void)
 		rname[0] = a_toupper(rname[0]);
 
 		/* Print a message */
-		fprintf(fff, "     %-40s  %5d\n",
+		text_fprintf(fff, "     %-40s  %5d\n",
 		        rname, l_ptr->pkills);
 	}
 

@@ -395,6 +395,7 @@ is no need to configure or build the game first.
 | `test_util` | `src/z-util.c` (built with `src/z-koi8.c`): `a_isalpha()`, `a_isupper()`, `a_islower()`, `a_isprint()`, `a_toupper()` and `a_tolower()` give what the `koi8_*` functions give, for every byte, also as a signed char; `a_isspace()` is true for the six ASCII white space characters only, `a_iscntrl()` for 0x00-0x1F and 0x7F only; ASCII as `<ctype.h>` in the C locale; `my_stricmp()` and `my_strnicmp()` of Russian letters; the same answers in other locales |
 | `test_locale` | `src/z-koi8.c`: `koi8_codeset_has_cyrillic()` of the names of character sets that macOS and glibc give, of other spellings and of names that are not in its list; `koi8_locale_has_cyrillic()` in the locales of this system: false in C and POSIX, true in the UTF-8 and Cyrillic locales, false in the others |
 | `test_line` | `src/z-koi8.c`: `koi8_line_from_utf8()`, which makes every line that `my_fgets()` reads from a text file (UTF-8) into KOI8-R: the byte order mark; tabs, with the tab stops counted in characters, not in bytes of UTF-8; control characters dropped; replaced characters and bad UTF-8; the limit of the length; KOI8-R lines, converted to UTF-8, give what the old `my_fgets()` gave for them |
+| `test_text` | `src/z-koi8.c`: `text_fprintf()`, `text_vfprintf()`, `text_fputs()` and `text_fputc()`, which write in UTF-8 the text files that the game reads back with `my_fgets()`: every byte, the Russian letters, ё and Ё, box drawing; ASCII as `fprintf()` writes it; widths and precisions count characters, not bytes of UTF-8; results longer than the buffer of the function (up to 100000 characters) written whole; the lines read back through `koi8_line_from_utf8()`; write errors and failed conversions reported as by `fprintf()` |
 
 - The programs are compiled the way make compiles the game in `src/`:
   with GCC and `-finput-charset=UTF-8 -fexec-charset=KOI8-R` (see
@@ -435,6 +436,14 @@ is no need to configure or build the game first.
   about 1100 bytes) and checks that `koi8_line_from_utf8()` gives for
   them what that loop gives for the KOI8-R lines, with buffers of many
   sizes.
+- `test_text` writes its files in the current directory (the temporary
+  directory of the script), reads them back and compares them byte by
+  byte with the UTF-8 that it expects.  The functions must fail, as
+  `fprintf()` does, on a stream open for reading only, and
+  `text_fprintf()` must fail and write nothing when the C library cannot
+  make the text (`%ls` of U+0430 in the C locale).  A C library that
+  makes it anyway would skip that check, with a line that says so; the
+  C libraries of macOS and glibc fail.
 - Everything is built in a temporary directory (in `$TMPDIR`, default
   `/tmp`), which is removed at the end; the tree is not changed.
 - A test program prints `ok` or `FAILED` for every test function, with

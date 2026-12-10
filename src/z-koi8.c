@@ -2,9 +2,10 @@
 
 /*
  * Purpose: KOI8-R and Unicode -- the tables, conversion of strings
- * between KOI8-R and UTF-8, the lines of the text files, the character
- * classes and case of KOI8-R, and whether the character set of the
- * locale has the Russian letters.  See "z-koi8.h".
+ * between KOI8-R and UTF-8, the lines of the text files, writing text
+ * files in UTF-8, the character classes and case of KOI8-R, and whether
+ * the character set of the locale has the Russian letters.  See
+ * "z-koi8.h".
  *
  * Written for the UTF-8 version of the Russian translation.  It may be
  * copied and distributed on the same terms as the rest of the game.
@@ -417,6 +418,170 @@ errr koi8_line_from_utf8(char *dst, size_t size, cptr src)
 
 	/* Error */
 	return (1);
+}
+
+
+/*
+ * Writing text files.  See "z-koi8.h".
+ */
+
+/*
+ * text_write() converts at most this many bytes of KOI8-R at a time, into
+ * a buffer that always has room for them
+ */
+#define TEXT_PIECE	256
+
+/*
+ * text_vfprintf() makes the result in a buffer of this size, or else in
+ * memory got for it
+ */
+#define TEXT_FORMAT_SIZE	1024
+
+
+/*
+ * Write the n bytes of KOI8-R text at s to fp in UTF-8, and add the number
+ * of bytes written to *total.  Return 0, or -1 if writing failed.
+ *
+ * A '\0' among the bytes is written as it is (fprintf() writes one for
+ * "%c" of 0): it is the same in UTF-8, but would end the string for
+ * koi8_to_utf8().
+ */
+static int text_write(FILE *fp, cptr s, size_t n, size_t *total)
+{
+	char piece[TEXT_PIECE + 1];
+	char utf8[TEXT_PIECE * KOI8_UTF8_MAX + 1];
+
+	while (n)
+	{
+		size_t len = 0;
+		size_t ulen;
+
+		/* A '\0' */
+		if (!*s)
+		{
+			if (putc('\0', fp) == EOF) return (-1);
+
+			(*total)++;
+			s++;
+			n--;
+			continue;
+		}
+
+		/* The next piece, up to a '\0' */
+		while ((len < n) && (len < TEXT_PIECE) && s[len])
+		{
+			piece[len] = s[len];
+			len++;
+		}
+		piece[len] = '\0';
+
+		/* Convert it, all of it, and write it */
+		ulen = koi8_to_utf8(utf8, sizeof(utf8), piece);
+		if (fwrite(utf8, 1, ulen, fp) != ulen) return (-1);
+
+		*total += ulen;
+		s += len;
+		n -= len;
+	}
+
+	/* Success */
+	return (0);
+}
+
+
+/*
+ * fprintf() in UTF-8, with a va_list
+ */
+int text_vfprintf(FILE *fp, cptr fmt, va_list vp)
+{
+	char buf[TEXT_FORMAT_SIZE];
+	char *text = buf;
+	size_t total = 0;
+	va_list again;
+	int n;
+	int err;
+
+	/* The arguments once more, for a result that does not fit in buf */
+	va_copy(again, vp);
+
+	/* The result in KOI8-R */
+	n = vsnprintf(buf, sizeof(buf), fmt, vp);
+
+	/* Too long for buf: make it again in memory of its size */
+	if ((n >= 0) && ((size_t)n >= sizeof(buf)))
+	{
+		text = malloc((size_t)n + 1);
+
+		/* No memory, or (paranoia) another result */
+		if (!text || (vsnprintf(text, (size_t)n + 1, fmt, again) != n))
+		{
+			n = -1;
+		}
+	}
+
+	va_end(again);
+
+	/* Write nothing on an error */
+	if (n < 0)
+	{
+		if (text != buf) free(text);
+		return (-1);
+	}
+
+	/* Write it in UTF-8 */
+	err = text_write(fp, text, (size_t)n, &total);
+
+	if (text != buf) free(text);
+
+	/* Writing failed, or the number does not fit in the result */
+	if (err || (total > INT_MAX)) return (-1);
+
+	return ((int)total);
+}
+
+
+/*
+ * fprintf() in UTF-8
+ */
+int text_fprintf(FILE *fp, cptr fmt, ...)
+{
+	va_list vp;
+	int n;
+
+	va_start(vp, fmt);
+	n = text_vfprintf(fp, fmt, vp);
+	va_end(vp);
+
+	return (n);
+}
+
+
+/*
+ * fputs() in UTF-8
+ */
+int text_fputs(cptr s, FILE *fp)
+{
+	size_t total = 0;
+
+	if (text_write(fp, s, strlen(s), &total)) return (EOF);
+
+	return (0);
+}
+
+
+/*
+ * fputc() in UTF-8
+ */
+int text_fputc(int c, FILE *fp)
+{
+	char s[1];
+	size_t total = 0;
+
+	s[0] = (char)(byte)c;
+
+	if (text_write(fp, s, 1, &total)) return (EOF);
+
+	return ((byte)c);
 }
 
 

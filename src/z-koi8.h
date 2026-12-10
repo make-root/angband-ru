@@ -2,9 +2,9 @@
 
 /*
  * KOI8-R and Unicode: the tables, conversion of strings between KOI8-R
- * and UTF-8, the lines of the text files, the character classes and
- * case of KOI8-R, and whether the character set of the locale has the
- * Russian letters.
+ * and UTF-8, the lines of the text files, writing text files in UTF-8,
+ * the character classes and case of KOI8-R, and whether the character
+ * set of the locale has the Russian letters.
  *
  * The game keeps its text in KOI8-R: one byte is one letter and one
  * cell of the screen.  Text comes in and goes out as UTF-8 (the files
@@ -24,7 +24,8 @@
  *
  * This module needs nothing from the game but "h-basic.h".  The
  * functions of the locale need wctomb(), mbtowc() and the POSIX
- * nl_langinfo() of the C library.
+ * nl_langinfo() of the C library, and those that write files need
+ * vsnprintf() and va_copy() of C99.
  */
 
 #ifndef INCLUDED_Z_KOI8_H
@@ -145,6 +146,67 @@ extern size_t koi8_to_utf8(char *dst, size_t size, cptr src);
  * written, and 1 is returned.
  */
 extern errr koi8_line_from_utf8(char *dst, size_t size, cptr src);
+
+
+/**** Writing text files ****/
+
+/*
+ * GCC checks the format and the arguments of text_fprintf() as those of
+ * fprintf()
+ */
+#ifdef __GNUC__
+# define KOI8_FORMAT_PRINTF(fmt, args) \
+	__attribute__((format(printf, fmt, args)))
+#else
+# define KOI8_FORMAT_PRINTF(fmt, args)
+#endif
+
+/*
+ * fprintf(), fputs() and fputc() of <stdio.h> in UTF-8: they take the
+ * same arguments and return the same results, but the text, the game's
+ * text in KOI8-R, goes into the file in UTF-8, every byte as 1 to
+ * KOI8_UTF8_MAX bytes, as koi8_to_utf8() converts it.  my_fgets() of
+ * util.c reads such a file back as it was (see koi8_line_from_utf8()).
+ */
+
+/*
+ * fprintf(fp, fmt, ...) in UTF-8.  vsnprintf() of the C library makes
+ * the result from the format and the arguments as fprintf() would, in
+ * KOI8-R, and then it is converted.  So the widths and precisions of the
+ * conversions ("%-30s", "%.10s") count bytes of KOI8-R, that is
+ * characters: the columns are those of the same text in KOI8-R, with the
+ * same number of characters in more bytes, and a precision never cuts a
+ * character of UTF-8.
+ *
+ * The result is written whole, however long: if it does not fit in the
+ * buffer of the function, it is made again in memory got for it with
+ * malloc().
+ *
+ * Return the number of bytes written, as fprintf() does, or a negative
+ * value on an error: vsnprintf() failed (an invalid conversion, a result
+ * longer than INT_MAX), no memory (nothing is written in these cases),
+ * writing failed, or the number of bytes does not fit in an int.
+ */
+extern int text_fprintf(FILE *fp, cptr fmt, ...) KOI8_FORMAT_PRINTF(2, 3);
+
+/*
+ * text_fprintf() with the arguments in a va_list, as vfprintf()
+ */
+extern int text_vfprintf(FILE *fp, cptr fmt, va_list vp)
+	KOI8_FORMAT_PRINTF(2, 0);
+
+/*
+ * fputs(s, fp) in UTF-8.  Return a non-negative value, or EOF if writing
+ * failed.
+ */
+extern int text_fputs(cptr s, FILE *fp);
+
+/*
+ * fputc(c, fp) in UTF-8: c is converted to an unsigned char, a KOI8-R
+ * byte, so a char may be passed, signed or not.  Return that byte, 0-255,
+ * or EOF if writing failed.
+ */
+extern int text_fputc(int c, FILE *fp);
 
 
 /**** Character classes and case ****/
