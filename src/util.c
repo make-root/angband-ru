@@ -10,6 +10,8 @@
 
 #include "angband.h"
 
+#include "z-koi8.h"
+
 
 
 #ifdef SET_UID
@@ -382,17 +384,29 @@ FILE *my_fopen_temp(char *buf, size_t max)
 /*
  * Hack -- replacement for "fgets()"
  *
- * Read a string, without a newline, to a file
+ * Read a line of a text file into buf, without the newline.  The file is
+ * UTF-8, and the line comes out in KOI8-R, the text of the game:
+ * koi8_line_from_utf8() of z-koi8.c skips a byte order mark, converts
+ * the line, expands the tabs (every 8 characters) and drops the
+ * characters that are not printable, such as '\r'.  See "z-koi8.h".
  *
- * Process tabs, strip internal non-printables
+ * n counts as 1024 if it is more (the historical upper bound), and a
+ * line may have at most n - 2 characters.  Return 0, or 1 with buf ""
+ * if the line is too long, or at the end of the file: when it comes
+ * before any character of a line.  A last line without a newline is a
+ * line.
  */
-#define TAB_COLUMNS	8
-
 errr my_fgets(FILE *fff, char *buf, size_t n)
 {
-	u16b i = 0;
-	char *s = buf;
-	int len;
+	/*
+	 * The line as it is in the file.  Room for 1024 characters of 4 bytes,
+	 * the most a character takes in UTF-8, so for any line that fits in
+	 * buf, with a byte order mark and a '\r'.  (Not for a line with many
+	 * more control characters, which are dropped: it is too long now.)
+	 */
+	char raw[1024 * 4];
+	size_t len = 0;
+	bool eol = FALSE;
 
 
 	/* Paranoia */
@@ -401,11 +415,8 @@ errr my_fgets(FILE *fff, char *buf, size_t n)
 	/* Enforce historical upper bound */
 	if (n > 1024) n = 1024;
 	
-	/* Leave a byte for terminating null */
-	len = n - 1;
-	
-	/* While there's room left in the buffer */
-	while (i < len)
+	/* Read the line */
+	while (TRUE)
 	{
 		int c;
 		
@@ -416,20 +427,7 @@ errr my_fgets(FILE *fff, char *buf, size_t n)
 		c = fgetc(fff);
 		
 		/* End of file */
-		if (c == EOF)
-		{
-			/* No characters read -- signal error */
-			if (i == 0) break;
-			
-			/*
-			 * Be nice to DOS/Windows, where a last line of a file isn't
-			 * always \n terminated.
-			 */
-			*s = '\0';
-			
-			/* Success */
-			return (0);
-		}
+		if (c == EOF) break;
 		
 #if defined(MACINTOSH) || defined(MACH_O_CARBON)
 
@@ -445,51 +443,41 @@ errr my_fgets(FILE *fff, char *buf, size_t n)
 		/* End of line */
 		if (c == '\n')
 		{
-			/* Null terminate */
-			*s = '\0';
+			eol = TRUE;
+			break;
+		}
 
-			/* Success */
-			return (0);
-		}
-		
-		/* Expand a tab into spaces */
-		if (c == '\t')
+		/* A null would end the string; it is not printable anyway */
+		if (c == '\0') continue;
+
+		/* Too long for buf in any case: return an empty string */
+		if (len >= sizeof(raw) - 1)
 		{
-			int tabstop;
-			
-			/* Next tab stop */
-			tabstop = ((i + TAB_COLUMNS) / TAB_COLUMNS) * TAB_COLUMNS;
-			
-			/* Bounds check */
-			if (tabstop >= len) break;
-			
-			/* Convert it to spaces */
-			while (i < tabstop)
-			{
-				/* Store space */
-				*s++ = ' ';
-				
-				/* Count */
-				i++;
-			}
+			buf[0] = '\0';
+
+			/* Error */
+			return (1);
 		}
-		
-		/* Ignore non-printables */
-		else if (a_isprint(c))
-		{
-			/* Store character in the buffer */
-			*s++ = c;
-			
-			/* Count number of characters in the buffer */
-			i++;
-		}
+
+		/* Store the byte */
+		raw[len++] = (char)c;
 	}
-	
-	/* Buffer overflow or EOF - return an empty string */
-	buf[0] = '\0';
-	
-	/* Error */
-	return (1);
+
+	/* Terminate */
+	raw[len] = '\0';
+
+	/* Convert, expand tabs, strip non-printables; or the line is too long */
+	if (koi8_line_from_utf8(buf, n, raw)) return (1);
+
+	/*
+	 * End of file and no characters read -- signal error.  Otherwise be
+	 * nice to DOS/Windows, where a last line of a file isn't always \n
+	 * terminated.
+	 */
+	if (!eol && !buf[0]) return (1);
+
+	/* Success */
+	return (0);
 }
 
 

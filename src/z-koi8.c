@@ -2,9 +2,9 @@
 
 /*
  * Purpose: KOI8-R and Unicode -- the tables, conversion of strings
- * between KOI8-R and UTF-8, the character classes and case of KOI8-R,
- * and whether the character set of the locale has the Russian letters.
- * See "z-koi8.h".
+ * between KOI8-R and UTF-8, the lines of the text files, the character
+ * classes and case of KOI8-R, and whether the character set of the
+ * locale has the Russian letters.  See "z-koi8.h".
  *
  * Written for the UTF-8 version of the Russian translation.  It may be
  * copied and distributed on the same terms as the rest of the game.
@@ -346,6 +346,77 @@ size_t koi8_to_utf8(char *dst, size_t size, cptr src)
 	if (size) dst[used] = '\0';
 
 	return (len);
+}
+
+
+/*
+ * Make a line of a text file in UTF-8 into a line of KOI8-R text.  See
+ * "z-koi8.h".
+ *
+ * After the conversion of a character this is the loop of the old
+ * my_fgets() of util.c, which read KOI8-R files: the same tab stops, the
+ * same characters dropped, the same limit.
+ */
+errr koi8_line_from_utf8(char *dst, size_t size, cptr src)
+{
+	const byte *s = (const byte *)src;
+	size_t len = 0;
+	size_t max;
+
+	/* Paranoia */
+	if (!size) return (1);
+
+	/* Leave a byte for the final '\0' */
+	max = size - 1;
+
+	/* Skip a byte order mark */
+	if ((s[0] == 0xEF) && (s[1] == 0xBB) && (s[2] == 0xBF)) s += 3;
+
+	/* While there is room left in dst */
+	while (len < max)
+	{
+		byte c;
+
+		/* End of the line */
+		if (!*s)
+		{
+			/* Terminate */
+			dst[len] = '\0';
+
+			/* Success */
+			return (0);
+		}
+
+		/* The next character, in KOI8-R */
+		c = ucs_to_koi8_fallback(utf8_decode(&s));
+
+		/* Expand a tab into spaces */
+		if (c == '\t')
+		{
+			/* Next tab stop */
+			size_t tabstop = ((len + KOI8_TAB_COLUMNS) / KOI8_TAB_COLUMNS) *
+			                 KOI8_TAB_COLUMNS;
+
+			/* Bounds check */
+			if (tabstop >= max) break;
+
+			/* Convert it to spaces */
+			while (len < tabstop) dst[len++] = ' ';
+		}
+
+		/* Ignore non-printables */
+		else if (koi8_isprint(c))
+		{
+			/* Store the character */
+			dst[len++] = (char)c;
+		}
+	}
+
+	/* Too long: an empty string */
+	dst[0] = '\0';
+
+	/* Error */
+	return (1);
 }
 
 

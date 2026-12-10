@@ -32,6 +32,7 @@ TESTS=(
 	"koi8 z-koi8.c"
 	"util z-util.c z-koi8.c"
 	"locale z-koi8.c"
+	"line z-koi8.c"
 )
 
 if [ $# -ne 0 ]; then

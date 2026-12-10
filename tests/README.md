@@ -394,6 +394,7 @@ is no need to configure or build the game first.
 | `test_koi8` | `src/z-koi8.c`: the KOI8-R table against `iconv(3)`; all 256 bytes through UTF-8 and back; `ucs_to_koi8()` of every code point; the replacements of characters that KOI8-R does not have; the case of the 33 Russian letters; the classes and the case of all 256 bytes; `koi8_letter_index()`; every valid UTF-8 character; bad UTF-8; results cut to the size of the buffer; conversion in place |
 | `test_util` | `src/z-util.c` (built with `src/z-koi8.c`): `a_isalpha()`, `a_isupper()`, `a_islower()`, `a_isprint()`, `a_toupper()` and `a_tolower()` give what the `koi8_*` functions give, for every byte, also as a signed char; `a_isspace()` is true for the six ASCII white space characters only, `a_iscntrl()` for 0x00-0x1F and 0x7F only; ASCII as `<ctype.h>` in the C locale; `my_stricmp()` and `my_strnicmp()` of Russian letters; the same answers in other locales |
 | `test_locale` | `src/z-koi8.c`: `koi8_codeset_has_cyrillic()` of the names of character sets that macOS and glibc give, of other spellings and of names that are not in its list; `koi8_locale_has_cyrillic()` in the locales of this system: false in C and POSIX, true in the UTF-8 and Cyrillic locales, false in the others |
+| `test_line` | `src/z-koi8.c`: `koi8_line_from_utf8()`, which makes every line that `my_fgets()` reads from a text file (UTF-8) into KOI8-R: the byte order mark; tabs, with the tab stops counted in characters, not in bytes of UTF-8; control characters dropped; replaced characters and bad UTF-8; the limit of the length; KOI8-R lines, converted to UTF-8, give what the old `my_fgets()` gave for them |
 
 - The programs are compiled the way make compiles the game in `src/`:
   with GCC and `-finput-charset=UTF-8 -fexec-charset=KOI8-R` (see
@@ -428,6 +429,12 @@ is no need to configure or build the game first.
   writes other bytes instead of failing.  The macOS locales of the list
   are 21 of 22 (not `ru_RU.koi8r`), those of the Linux container 6 of
   18.
+- `test_line` holds a copy of the loop of `my_fgets()` as it was before
+  task T3.1, when the text files were KOI8-R.  It converts KOI8-R lines
+  to UTF-8 (every line of one and two bytes, and random lines of up to
+  about 1100 bytes) and checks that `koi8_line_from_utf8()` gives for
+  them what that loop gives for the KOI8-R lines, with buffers of many
+  sizes.
 - Everything is built in a temporary directory (in `$TMPDIR`, default
   `/tmp`), which is removed at the end; the tree is not changed.
 - A test program prints `ok` or `FAILED` for every test function, with
@@ -552,6 +559,10 @@ instead of `ru_RU.koi8r`.
 macOS knows only the first name; without the change the game stays in
 the C locale and cannot read its data (the first example under
 "Examples" above).
+
+From task T3.1 on, the text files of `lib/` are UTF-8, and `my_fgets()`
+(`src/util.c`) converts every line to KOI8-R as it reads it, so the
+data caches of the current game still match this reference.
 
 | File | What it is |
 |---|---|

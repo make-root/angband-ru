@@ -2,8 +2,9 @@
 
 /*
  * KOI8-R and Unicode: the tables, conversion of strings between KOI8-R
- * and UTF-8, the character classes and case of KOI8-R, and whether the
- * character set of the locale has the Russian letters.
+ * and UTF-8, the lines of the text files, the character classes and
+ * case of KOI8-R, and whether the character set of the locale has the
+ * Russian letters.
  *
  * The game keeps its text in KOI8-R: one byte is one letter and one
  * cell of the screen.  Text comes in and goes out as UTF-8 (the files
@@ -109,6 +110,41 @@ extern size_t koi8_from_utf8(char *dst, size_t size, cptr src);
  * - dst and src must not overlap.
  */
 extern size_t koi8_to_utf8(char *dst, size_t size, cptr src);
+
+
+/**** Lines of text files ****/
+
+/*
+ * The tab stops of koi8_line_from_utf8(): every so many characters.
+ */
+#define KOI8_TAB_COLUMNS	8
+
+/*
+ * Make a line of a text file, src, into a line of the game's text in dst,
+ * which has room for size bytes.  src is the line as it is in the file,
+ * UTF-8, without the newline.  my_fgets() of util.c reads every line of
+ * the text files of the game so.
+ *
+ * - A byte order mark (U+FEFF, the bytes EF BB BF) at the start of src is
+ *   skipped: some editors put one at the start of a UTF-8 file.
+ * - The rest is converted to KOI8-R as by koi8_from_utf8(): a character
+ *   that KOI8-R does not have is replaced as by ucs_to_koi8_fallback(),
+ *   and bytes that are not valid UTF-8 give '?'.
+ * - A tab becomes spaces up to the next tab stop, every KOI8_TAB_COLUMNS
+ *   characters of the result.  The characters are counted in KOI8-R, one
+ *   byte each, as on the screen, not in bytes of UTF-8.
+ * - Any other character that is not printable (koi8_isprint()) is
+ *   dropped: the control characters, among them the '\r' of a line that
+ *   ends with "\r\n".
+ *
+ * Return 0, or 1 if the result is too long; then dst is "".  It is too
+ * long if it has size - 1 characters or more, so one byte of dst is
+ * always left over: the old my_fgets() stopped as soon as the line had
+ * filled dst but for the final '\0', without looking whether the line
+ * ended there, and took that for too long.  If size is 0, nothing is
+ * written, and 1 is returned.
+ */
+extern errr koi8_line_from_utf8(char *dst, size_t size, cptr src);
 
 
 /**** Character classes and case ****/
