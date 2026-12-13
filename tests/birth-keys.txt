@@ -5,13 +5,13 @@
 #
 # Game arguments: -mgcu -n -uTest.  For example:
 #
-#   tests/ptyrun.py --locale ru_RU.KOI8-R --encoding koi8-r \
-#       --keys-file tests/birth-keys.txt --timeout 60 \
+#   tests/ptyrun.py --keys-file tests/birth-keys.txt --timeout 60 \
 #       --expect 'Сохранение... сделано.' --keep-lib DIR -- -mgcu -n -uTest
 #
-# In a locale without Cyrillic letters (the C locale, the default of
-# --locale) the game first prints a warning and waits for Enter: put
-# --keys '\r' before --keys-file (see "The locale" in tests/README.md).
+# (in a UTF-8 terminal, the default of ptyrun.py).  In a locale without
+# Cyrillic letters (--locale C) the game first prints a warning and waits
+# for Enter: put --keys '\r' before --keys-file (see "The locale" in
+# tests/README.md).
 #
 # -uTest gives the savefile name lib/save/<uid>.Test.  The name typed at
 # step 13 does not rename the savefile: get_name() in src/files.c calls

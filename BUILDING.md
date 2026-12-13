@@ -23,6 +23,12 @@ program, on macOS and on Linux.
   `-lncursesw` or `-lncurses`; the library must have `mvwaddnwstr()`
   and `get_wch()`.  Without such a library the game is built without
   the curses front-end, and `configure` warns about it.
+- **iconv(3).**  The game uses it to find its characters in the
+  character set of a terminal whose `wchar_t` is not Unicode (the
+  single-byte locales of macOS, such as `ru_RU.KOI8-R`; see
+  `src/z-koi8.h`).  It is in the C library of glibc and in the system
+  libiconv of macOS; `configure` adds `-liconv` where it is needed, and
+  stops with an error if it finds no `iconv_open()`.
 - `make` and a POSIX shell.
 
 `configure`, `aclocal.m4`, `src/autoconf.h.in` and the `Makefile.in`

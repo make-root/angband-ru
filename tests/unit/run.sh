@@ -34,6 +34,7 @@ TESTS=(
 	"locale z-koi8.c"
 	"line z-koi8.c"
 	"text z-koi8.c"
+	"wchar z-koi8.c"
 )
 
 if [ $# -ne 0 ]; then
@@ -78,8 +79,8 @@ if ! $CC $CHARSET_CFLAGS -c -o "$tmp/charset.o" "$tmp/charset.c" \
 		"it must be GCC (on macOS for example CC=gcc-16)"
 fi
 
-# iconv(3), which test_koi8 compares with: in the C library on Linux
-# (glibc), in libiconv on macOS.
+# iconv(3), which test_koi8 compares with and src/z-koi8.c uses: in the C
+# library on Linux (glibc), in libiconv on macOS.
 cat >"$tmp/iconv.c" <<'EOF'
 #include <iconv.h>
 int main(void) { return iconv_open("UTF-8", "KOI8-R") == (iconv_t)-1; }

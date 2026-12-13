@@ -56,16 +56,19 @@ EOF
 # Inside the container
 # ---------------------------------------------------------------------------
 
-# The smoke test.  It runs the unmodified game in a KOI8-R terminal: until
-# the screen output is converted, the game writes KOI8-R bytes.
+# The smoke test.  The game writes its text in the character set of the
+# terminal: smoke_birth runs it in a UTF-8 terminal (the default of
+# ptyrun.py), where the output must be valid UTF-8 (--strict), and
+# smoke_save in a KOI8-R terminal.
 
 # A new character (tests/birth-keys.txt).  On the way the game parses
 # lib/edit/*.txt and writes the data caches lib/data/*.raw.
 smoke_birth() {
 	mkdir -p "$OUT/smoke" &&
-	tests/ptyrun.py --locale ru_RU.KOI8-R --encoding koi8-r \
+	tests/ptyrun.py --strict \
 		--keys-file tests/birth-keys.txt --timeout 60 \
 		--expect 'Провалы Ангбэнда' --expect 'Сохранение... сделано.' \
+		--expect '▒▒▒▒▒' \
 		--raw-out "$OUT/smoke/birth.out" \
 		--screen-out "$OUT/smoke/birth.screens" \
 		--keep-lib "$OUT/smoke/birth-lib" -- -mgcu -n -uTest
@@ -79,7 +82,7 @@ smoke_raw() {
 # The reference savefile loads.  The game looks for lib/save/<uid>.Test,
 # and the container runs as root, so the copy is named 0.Test.  The keys
 # open the character sheet and the name prompt (see "The savefile" in
-# tests/README.md).
+# tests/README.md).  The walls of the town are the KOI8-R byte 0x91 here.
 smoke_save() {
 	local lib=$OUT/smoke/save-lib
 	mkdir -p "$OUT/smoke" &&
@@ -89,7 +92,7 @@ smoke_save() {
 		--keys '\p{3}\s' --keys C --keys c --keys '\e' --keys '\e' \
 		--keys '^x' --keys '\p{2}\e' --timeout 60 \
 		--expect 'Введите имя для вашего героя: Test' \
-		--expect 'Класс  Маг' \
+		--expect 'Класс  Маг' --expect '▒▒▒▒▒' \
 		--raw-out "$OUT/smoke/save.out" \
 		--screen-out "$OUT/smoke/save.screens" -- -mgcu -uTest
 }

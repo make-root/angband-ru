@@ -55,6 +55,7 @@
 #ifdef USE_GCU
 
 #include "main.h"
+#include "z-koi8.h"
 
 /*
  * Hack -- play games with "bool" and "term"
@@ -233,6 +234,17 @@ static term_data data[MAX_TERM_DATA];
  * Hack -- Number of initialized "term" structures
  */
 static int active = 0;
+
+
+/*
+ * The wide characters of the locale that show the KOI8-R bytes of the
+ * game's text, made by koi8_locale_wchars() at start-up.  Curses writes
+ * them in the character set of the terminal.  A byte that the terminal
+ * cannot show as itself (the box drawing characters in the KOI8-R locale
+ * of macOS, say) is a similar ASCII character there, so every byte still
+ * takes one cell.
+ */
+static wchar_t gcu_wchars[KOI8_WCHARS];
 
 
 #ifdef A_COLOR
@@ -852,13 +864,30 @@ static errr Term_wipe_gcu(int x, int y, int n)
 
 
 /*
+ * The most wide characters that Term_text_gcu() writes at a time
+ */
+#define GCU_TEXT_MAX	256
+
+
+/*
  * Place some text on the screen using an attribute
+ *
+ * The text is KOI8-R: every byte is one character and one cell.  It goes
+ * to curses as the wide characters of gcu_wchars[], which also turns the
+ * control characters (0x00-0x1F, 0x7F), which should not be there, into
+ * '?'.
  */
 static errr Term_text_gcu(int x, int y, int n, byte a, cptr s)
 {
 	term_data *td = (term_data *)(Term->data);
 
+	wchar_t buf[GCU_TEXT_MAX];
+
 	int i;
+
+	/* The wide characters in buf, and the column of the first one */
+	int len = 0;
+	int col = x;
 
 #ifdef A_COLOR
 	/* Set the color */
@@ -877,6 +906,11 @@ static errr Term_text_gcu(int x, int y, int n, byte a, cptr s)
 		/* Special character */
 		if (use_graphics && (s[i] & 0x80))
 		{
+			/* Draw the wide characters before it */
+			if (len) mvwaddnwstr(td->win, y, col, buf, len);
+			len = 0;
+			col = x + i + 1;
+
 			/* Determine picture to use */
 			switch (s[i] & 0x7F)
 			{
@@ -902,17 +936,27 @@ static errr Term_text_gcu(int x, int y, int n, byte a, cptr s)
 			}
 
 			/* Draw the picture */
-			waddch(td->win, pic);
+			mvwaddch(td->win, y, x + i, pic);
 
 			/* Next character */
 			continue;
 		}
 #endif /* USE_GRAPHICS */
 
-		/* Draw a normal character */
-		waddch(td->win, (byte)s[i]);
+		/* A normal character */
+		buf[len++] = gcu_wchars[(byte)s[i]];
 
+		/* Draw a full buffer */
+		if (len == GCU_TEXT_MAX)
+		{
+			mvwaddnwstr(td->win, y, col, buf, len);
+			len = 0;
+			col = x + i + 1;
+		}
 	}
+
+	/* Draw the rest */
+	if (len) mvwaddnwstr(td->win, y, col, buf, len);
 
 	/* Success */
 	return (0);
@@ -1008,6 +1052,12 @@ errr init_gcu(int argc, char **argv)
 		plog_fmt("Ignoring option: %s", argv[i]);
 	}
 
+
+	/*
+	 * The wide characters of the KOI8-R bytes in the locale, which
+	 * main.c has taken from the environment
+	 */
+	(void)koi8_locale_wchars(gcu_wchars);
 
 	/* Extract the normal keymap */
 	keymap_norm_prepare();

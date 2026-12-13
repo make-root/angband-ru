@@ -33,8 +33,9 @@ tests/ptyrun.py [options] [-- game arguments]
    new temporary directory.
 2. Starts the game (`--game`, default: `src/angband`) in a pseudo-terminal
    of 80x24 with `TERM=xterm-256color`.  `LANG` and `LC_ALL` are set to
-   `--locale` (default `C`); other `LC_*` variables and `LINES`/`COLUMNS`
-   are removed.  In the C locale the game first prints a warning and
+   `--locale` (default `ru_RU.UTF-8`, a UTF-8 terminal); other `LC_*`
+   variables and `LINES`/`COLUMNS` are removed.  In a locale without
+   Cyrillic letters, such as C, the game first prints a warning and
    waits for Enter (see "The locale" below).
 3. Runs the game in the temporary directory, next to the copy, and sets
    `ANGBAND_PATH` to the copy.  The current directory is what counts:
@@ -63,9 +64,10 @@ tests/ptyrun.py [options] [-- game arguments]
 |---|---|
 | `--game PATH` | game binary (default: `src/angband` of this tree) |
 | `--lib DIR` | lib directory to copy (default: `lib/` of this tree) |
-| `--locale NAME` | value for `LANG` and `LC_ALL` (default: `C`) |
+| `--locale NAME` | value for `LANG` and `LC_ALL` (default: `ru_RU.UTF-8`) |
 | `--env NAME=VALUE` | set a variable for the game; `--env NAME` unsets it (repeatable) |
 | `--encoding ENC` | decode the output with ENC, e.g. `koi8-r` (default: `utf-8`) |
+| `--strict` | fail if the output is not valid in ENC (see "Report and exit status") |
 | `--keys KEYS` | one step of keys (repeatable) |
 | `--keys-file FILE` | steps of keys from a file (repeatable) |
 | `--key-encoding ENC` | encoding of non-ASCII characters in keys (default: the `--encoding` value) |
@@ -137,7 +139,8 @@ start of a line is written `\x23`.
 
 ### Expected text
 
-The output is decoded with `--encoding`.  An expected text counts as found
+The output is decoded with `--encoding`; bytes that are not valid there
+become U+FFFD.  An expected text counts as found
 if it appears
 
 - on one line of the screen at any moment, or
@@ -166,12 +169,15 @@ so a phrase seldom comes as one piece.
 
 The report on stdout gives the command, how the game ended (exit status,
 signal or timeout), the key steps that were not sent because the game had
-exited, and `found` or `MISSING` for every expected text.
+exited, and `found` or `MISSING` for every expected text.  If the output
+is not valid in `--encoding` (bytes that are not UTF-8, in a UTF-8
+terminal), the report says so with the first bad byte: as a note, or,
+with `--strict`, as a failure (status 1).
 
 | Status | Meaning |
 |---|---|
 | 0 | every expected text was found (also when none was given) |
-| 1 | some expected text was not found |
+| 1 | some expected text was not found, or the output was not valid in `--encoding` with `--strict` |
 | 2 | usage error, or the run itself failed |
 
 A timeout is not a failure by itself: a run without keys that quit the
@@ -201,23 +207,50 @@ the system does not have the locale that the environment names, the
 third line becomes two that say so: `The locale "en_US.UTF-8" from LANG
 is not available on this system, / so the locale is "C", ...`.
 
-So a run in the C locale, the default of `--locale`, sends Enter first:
+So a run in the C locale sends Enter first.  The Russian text is `?`
+there, and the walls of the town are `#` (see below):
 
 ```
-tests/ptyrun.py --encoding koi8-r --keys '\r' \
+tests/ptyrun.py --locale C --keys '\r' \
     --keys-file tests/birth-keys.txt --timeout 60 \
-    --expect 'has no Cyrillic letters' \
-    --expect 'Сохранение... сделано.' -- -mgcu -n -uTest
+    --expect 'has no Cyrillic letters' --expect '#####' -- -mgcu -n -uTest
 ```
 
-Until the screen output is converted (task T4.2), the game writes KOI8-R
-bytes whatever the locale, so read its Russian text with `--locale
-ru_RU.KOI8-R --encoding koi8-r` (on macOS curses then draws the walls,
-the byte 0x91, as `~Q`, see "The savefile").  In the C locale the
-letters come through as they are too, and the bytes 0x80-0x9F come as
-`~@` to `~_` on both systems.  In a UTF-8 locale the Russian text is
-lost: curses on macOS drops the bytes 0x80-0xFF, and on Linux writes
-the letters in the `M-` notation (`M-A`, three cells, for 0xC1).
+The game keeps its text in KOI8-R, one byte for each character and
+cell.  From task T4.2 on, the curses front-end (`Term_text_gcu()` in
+`src/main-gcu.c`) shows every byte as a wide character of the locale
+(the table of `koi8_locale_wchars()` in `src/z-koi8.c`), and curses
+writes it in the character set of the terminal.  So the Russian text is
+read with the encoding of the terminal:
+
+- UTF-8 (the default of `--locale` and `--encoding`): every character
+  as itself, the walls of the town (`lib/pref/font-gcu.prf`) as `▒`
+  (U+2592) and `░`.  `--strict` checks that all the output is UTF-8.
+- KOI8-R (`--locale ru_RU.KOI8-R --encoding koi8-r`): in glibc every
+  character as its KOI8-R byte, the walls as 0x91 and 0x90.  The
+  KOI8-R locale of macOS takes the box drawing characters, blocks and
+  signs (0x80-0xBF but for ё and Ё) for control characters, and its
+  `wchar_t` is not Unicode.  There the letters come as their KOI8-R
+  bytes, and those characters as similar ASCII characters: `#` for the
+  walls and other blocks, `-` `|` `=` `+` for the lines and corners of
+  the frames (`koi8_to_ascii()` in `src/z-koi8.h` lists them all).
+  Every character still takes one cell, so the map keeps its layout.
+- The other single-byte Cyrillic locales of macOS, such as
+  `ru_RU.CP1251` (`--encoding cp1251`) and `ru_RU.ISO8859-5`
+  (`--encoding iso8859_5`): the same, with the letters in their
+  character set.
+- A locale without Cyrillic letters, such as C: after the warning,
+  ASCII as itself, the letters as `?`, the walls as `#`.
+
+Before task T4.2 the game wrote the KOI8-R bytes whatever the locale
+(through the narrow `waddch()`), and its Russian text could be read
+only in a KOI8-R terminal; the old builds used under "Reference data"
+below still do.  In the KOI8-R locale of macOS curses then wrote the
+walls, the byte 0x91, as `~Q` in two cells (see "The savefile"), in
+the C locale it wrote the bytes 0x80-0x9F as `~@` to `~_` on both
+systems, and in a UTF-8 locale the Russian text was lost: curses on
+macOS dropped the bytes 0x80-0xFF, and on Linux wrote the letters in
+the `M-` notation (`M-A`, three cells, for 0xC1).
 
 ### Examples
 
@@ -243,17 +276,25 @@ Keep the lib copy and compare the data caches with the reference
 in the .raw headers" below):
 
 ```
-tests/ptyrun.py --locale ru_RU.KOI8-R --encoding koi8-r --timeout 10 \
-    --keep-lib /tmp/run1 -- -mgcu
+tests/ptyrun.py --timeout 10 --keep-lib /tmp/run1 -- -mgcu
 tests/compare-raw.sh /tmp/run1/data
 ```
 
-Without `--locale` (in the C locale) the game would wait for Enter at
-its warning until the timeout and write no data caches (see "The
-locale" above).
+With `--locale C` the game would wait for Enter at its warning until
+the timeout and write no data caches (see "The locale" above).
 
-Terminal settings: a UTF-8 terminal is `--locale ru_RU.UTF-8 --encoding
-utf-8`, a KOI8-R terminal is `--locale ru_RU.KOI8-R --encoding koi8-r`.
+Terminal settings: a UTF-8 terminal is the default (`--locale
+ru_RU.UTF-8 --encoding utf-8`), a KOI8-R terminal is `--locale
+ru_RU.KOI8-R --encoding koi8-r`.
+
+A new character in a UTF-8 terminal, with the output checked to be
+UTF-8 and the walls of the town drawn as `▒`:
+
+```
+tests/ptyrun.py --strict --keys-file tests/birth-keys.txt --timeout 60 \
+    --expect 'Провалы Ангбэнда' --expect '▒▒▒▒▒' \
+    --expect 'Сохранение... сделано.' -- -mgcu -n -uTest
+```
 
 Debugging a key sequence: `--screen-out FILE` shows what the game showed
 before every step.
@@ -396,6 +437,7 @@ is no need to configure or build the game first.
 | `test_locale` | `src/z-koi8.c`: `koi8_codeset_has_cyrillic()` of the names of character sets that macOS and glibc give, of other spellings and of names that are not in its list; `koi8_locale_has_cyrillic()` in the locales of this system: false in C and POSIX, true in the UTF-8 and Cyrillic locales, false in the others |
 | `test_line` | `src/z-koi8.c`: `koi8_line_from_utf8()`, which makes every line that `my_fgets()` reads from a text file (UTF-8) into KOI8-R: the byte order mark; tabs, with the tab stops counted in characters, not in bytes of UTF-8; control characters dropped; replaced characters and bad UTF-8; the limit of the length; KOI8-R lines, converted to UTF-8, give what the old `my_fgets()` gave for them |
 | `test_text` | `src/z-koi8.c`: `text_fprintf()`, `text_vfprintf()`, `text_fputs()` and `text_fputc()`, which write in UTF-8 the text files that the game reads back with `my_fgets()`: every byte, the Russian letters, ё and Ё, box drawing; ASCII as `fprintf()` writes it; widths and precisions count characters, not bytes of UTF-8; results longer than the buffer of the function (up to 100000 characters) written whole; the lines read back through `koi8_line_from_utf8()`; write errors and failed conversions reported as by `fprintf()` |
+| `test_wchar` | `src/z-koi8.c`: the characters of the terminal.  `koi8_to_ascii()` of all 256 bytes (the ASCII replacements, by the kind of each box drawing character, block and sign); `koi8_from_locale_wchar()` with a table made by the test; in the locales of this system, `koi8_locale_wchar_is_unicode()` and the table of `koi8_locale_wchars()`: every byte 0x80-0xFF is either its own character (printable, one cell, the code point where `wchar_t` is Unicode, bytes that iconv turns back into the same KOI8-R character, and for KOI8-R, CP1251 and ISO-8859-5 the right byte of every Russian letter) or its ASCII replacement; no letter is replaced in a Cyrillic locale; the number of replacements; the keyboard direction, `koi8_from_locale_wchar()`, gives every byte back |
 
 - The programs are compiled the way make compiles the game in `src/`:
   with GCC and `-finput-charset=UTF-8 -fexec-charset=KOI8-R` (see
@@ -405,9 +447,10 @@ is no need to configure or build the game first.
 - `CC` names the compiler: `gcc-16` by default if there is one (GCC
   from Homebrew on macOS), otherwise `gcc`, so on Linux nothing needs to
   be set.  `CFLAGS` are `-O2 -g -Wall -Wextra` by default.
-- `test_koi8` compares with `iconv(3)`.  It is in the C library on Linux
-  (glibc) and in libiconv on macOS; the script finds out whether the
-  programs need `-liconv`.
+- `test_koi8` compares with `iconv(3)`, and `src/z-koi8.c` uses it
+  (`koi8_locale_wchars()`).  It is in the C library on Linux (glibc) and
+  in libiconv on macOS; the script finds out whether the programs need
+  `-liconv`.
 - `test_util` runs its tests again in each of the locales `C`,
   `ru_RU.UTF-8`, `ru_RU.KOI8-R` and `ru_RU.koi8r` that the system has,
   and the `a_*` functions must give the same answers in all of them.  A
@@ -444,6 +487,19 @@ is no need to configure or build the game first.
   make the text (`%ls` of U+0430 in the C locale).  A C library that
   makes it anyway would skip that check, with a line that says so; the
   C libraries of macOS and glibc fail.
+- `test_wchar` sets each locale of its list that the system has, skips
+  the others with a line that says so, and prints for each
+  `nl_langinfo(CODESET)`, whether `wchar_t` is Unicode, how many of the
+  bytes 0x80-0xFF are replaced, and the wide characters of 0x91 (the
+  medium shade of the walls) and 0xC1 (the small letter a).  On macOS:
+  the UTF-8 locales replace none; `ru_RU.KOI8-R`, `ru_RU.CP1251`,
+  `ru_RU.ISO8859-5`, `ru_RU.CP866` and `uk_UA.KOI8-U` have no Unicode
+  `wchar_t` and replace 62 (the box drawing characters, blocks and
+  signs, which these locales take for control characters, but none of
+  the letters); C, POSIX, `en_US.ISO8859-1` and `en_US.US-ASCII` replace
+  all 128.  In glibc `wchar_t` is always Unicode, and the KOI8-R locale
+  replaces none.  12 of the 13 locales of the list are on macOS (not
+  `ru_RU.koi8r`), 6 in the Linux container.
 - Everything is built in a temporary directory (in `$TMPDIR`, default
   `/tmp`), which is removed at the end; the tree is not changed.
 - A test program prints `ok` or `FAILED` for every test function, with
@@ -698,7 +754,9 @@ this build on macOS.  The town walls are the byte 0x91
 The map on the screen no longer matches what the game thinks is there,
 and the sheet is drawn over the map by changing only the cells the game
 thinks are different.  The name prompt is drawn on the message line,
-which has no walls.
+which has no walls.  The current game (from task T4.2) loads the
+savefile the same way, and draws the walls in one cell each: `▒` in a
+UTF-8 terminal, `#` in the KOI8-R locale of macOS (see "The locale").
 
 
 ## Linux container
@@ -786,15 +844,18 @@ In the container:
 ### The smoke test
 
 The smoke test is three shell functions of `run.sh`; a command can call
-them by name too.  They run the game in a KOI8-R terminal (`--locale
-ru_RU.KOI8-R --encoding koi8-r`): until the screen output is converted,
-the game writes KOI8-R.
+them by name too.  The game writes its text in the character set of the
+terminal (see "The locale"): `smoke_birth` runs it in a UTF-8 terminal,
+the default of `ptyrun.py`, with `--strict`, and `smoke_save` in a
+KOI8-R terminal (`--locale ru_RU.KOI8-R --encoding koi8-r`).  (Before
+task T4.2 both ran in KOI8-R, because the game wrote KOI8-R whatever
+the locale.)
 
 | Step | What it does |
 |---|---|
-| `smoke_birth` | `tests/birth-keys.txt` with `-mgcu -n -uTest`: the game parses `lib/edit/*.txt`, writes `lib/data/*.raw`, creates a character, saves and quits.  Expects `Провалы Ангбэнда` and `Сохранение... сделано.`; keeps the lib copy in `$OUT/smoke/birth-lib` |
+| `smoke_birth` | `tests/birth-keys.txt` with `-mgcu -n -uTest`: the game parses `lib/edit/*.txt`, writes `lib/data/*.raw`, creates a character, saves and quits.  Expects `Провалы Ангбэнда`, `Сохранение... сделано.` and the walls of the town, `▒▒▒▒▒`, and output that is all UTF-8; keeps the lib copy in `$OUT/smoke/birth-lib` |
 | `smoke_raw` | `tests/compare-raw.sh $OUT/smoke/birth-lib/data` |
-| `smoke_save` | loads `tests/ref-save/501.Test`, copied as `lib/save/0.Test`, with the keys from "The savefile"; expects `Введите имя для вашего героя: Test` and `Класс  Маг` |
+| `smoke_save` | loads `tests/ref-save/501.Test`, copied as `lib/save/0.Test`, with the keys from "The savefile"; expects `Введите имя для вашего героя: Test`, `Класс  Маг` and `▒▒▒▒▒` (the walls, the KOI8-R byte 0x91) |
 
 The raw output and the screens of the game are in `$OUT/smoke/*.out`
 and `$OUT/smoke/*.screens`.  The whole run takes about 45 seconds:
@@ -829,7 +890,8 @@ Found in task T0.5 with the unmodified game in the container (Debian
   macOS: `compare-raw.sh` reports `same` for all 13 files.  The
   reference savefile loads.
 - The game prints every byte with `waddch()` of the narrow ncurses
-  (`-lncurses`).  In the KOI8-R locale of glibc all bytes 0x80-0xFF are
+  (`-lncurses`; from task T4.1 on the game is linked with ncursesw, and
+  from task T4.2 on it prints wide characters, see "The locale").  In the KOI8-R locale of glibc all bytes 0x80-0xFF are
   printable, so ncurses writes them as they are.  The walls of
   `lib/pref/font-gcu.prf` (0x90, 0x91) take one cell each and the map
   is right, unlike macOS, where they come out as `~Q` (see "The

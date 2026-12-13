@@ -3,8 +3,9 @@
 /*
  * KOI8-R and Unicode: the tables, conversion of strings between KOI8-R
  * and UTF-8, the lines of the text files, writing text files in UTF-8,
- * the character classes and case of KOI8-R, and whether the character
- * set of the locale has the Russian letters.
+ * the character classes and case of KOI8-R, whether the character set of
+ * the locale has the Russian letters, and the wide characters that show
+ * KOI8-R text on the terminal.
  *
  * The game keeps its text in KOI8-R: one byte is one letter and one
  * cell of the screen.  Text comes in and goes out as UTF-8 (the files
@@ -24,14 +25,18 @@
  *
  * This module needs nothing from the game but "h-basic.h".  The
  * functions of the locale need wctomb(), mbtowc() and the POSIX
- * nl_langinfo() of the C library, and those that write files need
- * vsnprintf() and va_copy() of C99.
+ * nl_langinfo() of the C library, those of the terminal also iswprint(),
+ * the X/Open wcwidth() and iconv(3) (in the C library of glibc, in
+ * libiconv on macOS), and those that write files need vsnprintf() and
+ * va_copy() of C99.
  */
 
 #ifndef INCLUDED_Z_KOI8_H
 #define INCLUDED_Z_KOI8_H
 
 #include "h-basic.h"
+
+#include <stddef.h>
 
 
 /*
@@ -279,6 +284,105 @@ extern bool koi8_codeset_has_cyrillic(cptr codeset);
  * but writes other bytes; the way back through mbtowc() rules them out.
  */
 extern bool koi8_locale_has_cyrillic(void);
+
+
+/**** The characters of the terminal ****/
+
+/*
+ * The curses front-end (main-gcu.c) shows the game's text through the
+ * wide-character functions of curses: every KOI8-R byte becomes one
+ * wchar_t of the locale, which curses writes in the character set of
+ * the terminal.  koi8_locale_wchars() makes the table for that.
+ */
+
+/*
+ * The number of entries of a table of koi8_locale_wchars(): one for
+ * every byte
+ */
+#define KOI8_WCHARS	256
+
+/*
+ * A similar ASCII character, 0x20-0x7E, to show the KOI8-R byte c in its
+ * place on a terminal that cannot show c itself.  It takes one cell, as
+ * c does, so the screen keeps its layout.
+ *   0x20-0x7E (printable ASCII): c itself;
+ *   0x00-0x1F, 0x7F (control characters): '?';
+ *   box drawing: '-' for the horizontal lines, '|' for the vertical
+ *     ones, '=' for the double horizontal line, '+' for the corners,
+ *     the tees and the crosses;
+ *   blocks and shades (the upper, lower, left, right half, full block,
+ *     light, medium and dark shade) and the black square: '#';
+ *   the top and bottom halves of the integral: '|';
+ *   bullet operator and middle dot: '.';  square root: 'v';
+ *   almost equal to: '~';  less-than or equal: '<';
+ *   greater-than or equal: '>';  no-break space: ' ';
+ *   degree: 'o';  superscript two: '2';  division sign: '/';
+ *   copyright sign: 'c';
+ *   the Russian letters, io and IO: '?'.
+ */
+extern byte koi8_to_ascii(byte c);
+
+/*
+ * Whether wchar_t is Unicode in the current locale (LC_CTYPE), that is
+ * whether the wide character of a character is its Unicode code point.
+ *
+ * It is in glibc, in every locale, and on macOS in the UTF-8 locales.
+ * In the single-byte locales of macOS (KOI8-R, CP1251, ISO8859-5 ...)
+ * a wchar_t is the byte of the character set itself: the small letter
+ * a is 0xC1 in KOI8-R, 0xE0 in CP1251, not U+0430.
+ *
+ * TRUE if wctomb() turns U+0430 into bytes that mbtowc() turns back into
+ * U+0430.  Otherwise the answer comes from iconv(3): the first character
+ * of KOI8-R (from 0xFF down to 0x80) that iconv converts to the character
+ * set of the locale, nl_langinfo(CODESET), and back to the same
+ * character, tells: TRUE if mbtowc() of its bytes gives its code point.
+ * TRUE also if there is no such character (the C locale): then the
+ * terminal has none of these characters anyway.
+ */
+extern bool koi8_locale_wchar_is_unicode(void);
+
+/*
+ * Fill table[0] to table[KOI8_WCHARS - 1] with the wide characters, in
+ * the current locale (LC_CTYPE), that show the KOI8-R bytes 0-255 on the
+ * terminal, one cell each.  Return how many of the bytes 0x80-0xFF got
+ * an ASCII character in place of their own.
+ *
+ * - The printable ASCII characters 0x20-0x7E are themselves.
+ * - The control characters 0x00-0x1F and 0x7F are '?'.
+ * - For the bytes 0x80-0xFF: if wchar_t is Unicode
+ *   (koi8_locale_wchar_is_unicode()), the wide character is the code
+ *   point of the byte (koi8_to_ucs()), if wctomb() can write it in the
+ *   character set of the locale.  If wchar_t is not Unicode, iconv(3)
+ *   converts the character from UTF-8 to that character set
+ *   (nl_langinfo(CODESET)); it must convert back to the same character
+ *   (libiconv on macOS quietly puts '-' in place of a box drawing line
+ *   that CP1251 does not have, and says that all went well), and
+ *   mbtowc() must make one wide character of all its bytes, which
+ *   wctomb() turns back into the same bytes.
+ * - That wide character must be printable (iswprint()) and take one
+ *   cell (wcwidth()).  The KOI8-R locale of macOS, for example, has the
+ *   bytes of the box drawing characters but takes them for control
+ *   characters.
+ * - Any byte that does not get its own character so is shown as
+ *   koi8_to_ascii() of it.
+ *
+ * So in a UTF-8 locale, and in the KOI8-R locale of glibc, every byte
+ * 0x80-0xFF is its own character; in the KOI8-R locale of macOS the
+ * letters are, and the box drawing characters are ASCII.
+ */
+extern int koi8_locale_wchars(wchar_t *table);
+
+/*
+ * The KOI8-R byte (0-255) of the wide character w, which a keyboard in
+ * the current locale gave, by the table that koi8_locale_wchars() has
+ * made: w itself for 0-0x7F (ASCII, the control characters among them),
+ * the byte of the table whose own character w is for other characters,
+ * and -1 for a character that is in no entry, or that is only the ASCII
+ * replacement of some byte.  So for every byte c of 0x80-0xFF that has
+ * its own character in the table, koi8_from_locale_wchar(table,
+ * table[c]) is c.
+ */
+extern int koi8_from_locale_wchar(const wchar_t *table, wchar_t w);
 
 
 #endif /* INCLUDED_Z_KOI8_H */

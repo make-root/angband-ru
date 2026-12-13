@@ -7,8 +7,10 @@ library is used (pty and friends), so the script works on macOS and Linux.
 
 See tests/README.md for the full description.  Example:
 
-    tests/ptyrun.py --encoding koi8-r --expect terrain.txt \\
-        --keys '\\e' --keys '\\e' -- -mgcu
+    tests/ptyrun.py --timeout 10 --expect 'Провалы Ангбэнда' -- -mgcu
+
+The game runs in the locale ru_RU.UTF-8 by default (--locale), and its
+output is decoded as UTF-8 (--encoding).
 
 Exit status: 0 if every expected text was found, 1 if some was not,
 2 on a usage error or if the run itself failed.
@@ -36,6 +38,8 @@ DEFAULT_GAME = os.path.join(REPO, 'src', 'angband')
 DEFAULT_LIB = os.path.join(REPO, 'lib')
 
 TERM = 'xterm-256color'
+# The locale of the game's terminal: UTF-8, as --encoding.
+DEFAULT_LOCALE = 'ru_RU.UTF-8'
 COLS, ROWS = 80, 24
 
 # How long to keep reading after the game has exited (or was killed),
@@ -561,6 +565,15 @@ def describe_status(status):
     return 'exited with status %d' % code
 
 
+def decode_error(raw, encoding):
+    """Why the bytes raw are not valid in encoding, or None if they are."""
+    try:
+        bytes(raw).decode(encoding)
+    except UnicodeDecodeError as e:
+        return '%s at byte %d of %d' % (e.reason, e.start, len(raw))
+    return None
+
+
 def screen_text(lines):
     return '\n'.join(line.rstrip() for line in lines) + '\n'
 
@@ -752,9 +765,9 @@ def parse_args(argv):
                    help='game binary (default: src/angband of this tree)')
     p.add_argument('--lib', default=DEFAULT_LIB,
                    help='lib directory to copy (default: lib of this tree)')
-    p.add_argument('--locale', default='C',
+    p.add_argument('--locale', default=DEFAULT_LOCALE,
                    help='value for LANG and LC_ALL; other LC_* are removed '
-                        '(default: C)')
+                        '(default: %s)' % DEFAULT_LOCALE)
     p.add_argument('--env', action='append', default=[],
                    metavar='NAME=VALUE',
                    help='set a variable for the game; NAME alone unsets it '
@@ -762,6 +775,9 @@ def parse_args(argv):
     p.add_argument('--encoding', default='utf-8',
                    help='decode the output with this encoding, e.g. koi8-r '
                         '(default: utf-8)')
+    p.add_argument('--strict', action='store_true',
+                   help='fail (exit status 1) if the output is not valid in '
+                        'the --encoding (it is always reported)')
     p.add_argument('--keys', dest='steps', action='append',
                    type=lambda s: ('keys', s), metavar='KEYS',
                    help='one step of keys (repeatable)')
@@ -852,7 +868,12 @@ def report(args, argv, run):
     for text in args.expect:
         print('ptyrun: %s %r' % ('MISSING' if text in missing else 'found  ',
                                  text))
-    if missing or args.show_screen:
+    bad = decode_error(run.raw, args.encoding)
+    if bad:
+        print('ptyrun: %s: the output is not valid %s: %s'
+              % ('FAIL' if args.strict else 'note', args.encoding, bad))
+    failed = missing or (bad and args.strict)
+    if failed or args.show_screen:
         title, lines = run.snapshots[-1]
         print('ptyrun: %s:' % title)
         print('-' * COLS)
@@ -861,9 +882,9 @@ def report(args, argv, run):
     if args.keep_lib:
         print('ptyrun: lib copy kept in %s' % args.keep_lib)
     print('ptyrun: %s: %d of %d expected text(s) found'
-          % ('FAIL' if missing else 'OK', len(args.expect) - len(missing),
+          % ('FAIL' if failed else 'OK', len(args.expect) - len(missing),
              len(args.expect)))
-    return 1 if missing else 0
+    return 1 if failed else 0
 
 
 def main(argv):

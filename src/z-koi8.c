@@ -3,18 +3,30 @@
 /*
  * Purpose: KOI8-R and Unicode -- the tables, conversion of strings
  * between KOI8-R and UTF-8, the lines of the text files, writing text
- * files in UTF-8, the character classes and case of KOI8-R, and whether
- * the character set of the locale has the Russian letters.  See
- * "z-koi8.h".
+ * files in UTF-8, the character classes and case of KOI8-R, whether the
+ * character set of the locale has the Russian letters, and the wide
+ * characters that show KOI8-R text on the terminal.  See "z-koi8.h".
  *
  * Written for the UTF-8 version of the Russian translation.  It may be
  * copied and distributed on the same terms as the rest of the game.
  */
 
+/*
+ * wcwidth() is X/Open: glibc declares it only with _XOPEN_SOURCE or
+ * _GNU_SOURCE (macOS always does).  _GNU_SOURCE gives everything else
+ * too, so it changes nothing that this file uses.
+ */
+#ifndef _GNU_SOURCE
+# define _GNU_SOURCE
+#endif
+
 #include "z-koi8.h"
 
 #include <langinfo.h>
 #include <limits.h>
+#include <wchar.h>
+#include <wctype.h>
+#include <iconv.h>
 
 
 /*
@@ -738,4 +750,333 @@ bool koi8_locale_has_cyrillic(void)
 
 	/* The name of the character set */
 	return (koi8_codeset_has_cyrillic(nl_langinfo(CODESET)));
+}
+
+
+/*
+ * The characters of the terminal.  See "z-koi8.h".
+ */
+
+/*
+ * The ASCII characters of koi8_to_ascii() for the KOI8-R bytes 0x80-0xFF
+ */
+static const char koi8_high_ascii[128] =
+{
+	/* 80-87: horizontal, vertical, the corners, the tees */
+	'-', '|', '+', '+', '+', '+', '+', '+',
+	/* 88-8F: the tees, the cross, the half blocks, the full block */
+	'+', '+', '+', '#', '#', '#', '#', '#',
+	/* 90-97: three shades, top half integral, black square, bullet
+	 * operator, square root, almost equal to */
+	'#', '#', '#', '|', '#', '.', 'v', '~',
+	/* 98-9F: less-than or equal, greater-than or equal, no-break space,
+	 * bottom half integral, degree, superscript two, middle dot,
+	 * division sign */
+	'<', '>', ' ', '|', 'o', '2', '.', '/',
+	/* A0-A7: double horizontal, double vertical, a corner, io, corners */
+	'=', '|', '+', '?', '+', '+', '+', '+',
+	/* A8-AF: corners, a tee */
+	'+', '+', '+', '+', '+', '+', '+', '+',
+	/* B0-B7: tees, IO, tees */
+	'+', '+', '+', '?', '+', '+', '+', '+',
+	/* B8-BF: tees, crosses, copyright sign */
+	'+', '+', '+', '+', '+', '+', '+', 'c',
+	/* C0-FF: the Russian letters */
+	'?', '?', '?', '?', '?', '?', '?', '?',
+	'?', '?', '?', '?', '?', '?', '?', '?',
+	'?', '?', '?', '?', '?', '?', '?', '?',
+	'?', '?', '?', '?', '?', '?', '?', '?',
+	'?', '?', '?', '?', '?', '?', '?', '?',
+	'?', '?', '?', '?', '?', '?', '?', '?',
+	'?', '?', '?', '?', '?', '?', '?', '?',
+	'?', '?', '?', '?', '?', '?', '?', '?'
+};
+
+
+/*
+ * A similar ASCII character for a KOI8-R byte
+ */
+byte koi8_to_ascii(byte c)
+{
+	/* Control characters */
+	if ((c < 0x20) || (c == 0x7F)) return ('?');
+
+	/* Printable ASCII */
+	if (c < 0x80) return (c);
+
+	return ((byte)koi8_high_ascii[c - 0x80]);
+}
+
+
+/*
+ * No conversion, for iconv_t
+ */
+#define NO_ICONV	((iconv_t)-1)
+
+
+/*
+ * Run the conversion cd over the n bytes at in.  Put the result into
+ * out, which has room for size bytes, and return its length, or -1 if
+ * iconv() failed, did not convert all of in, or reports a conversion that
+ * is not reversible.
+ */
+static int run_iconv(iconv_t cd, cptr in, size_t n, char *out, size_t size)
+{
+	char buf[16];
+	char *inp = buf;
+	char *outp = out;
+	size_t inleft = n;
+	size_t outleft = size;
+
+	/* Paranoia */
+	if (n > sizeof(buf)) return (-1);
+
+	/* iconv() takes "char **" on some systems, "const char **" on others */
+	memcpy(buf, in, n);
+
+	/* The initial state */
+	(void)iconv(cd, NULL, NULL, NULL, NULL);
+
+	if (iconv(cd, &inp, &inleft, &outp, &outleft) != 0) return (-1);
+
+	/* Back to the initial state, for a character set with states */
+	if (iconv(cd, NULL, NULL, &outp, &outleft) == (size_t)-1) return (-1);
+
+	if (inleft) return (-1);
+
+	return ((int)(outp - out));
+}
+
+
+/*
+ * Convert the character u to the character set of the locale with iconv:
+ * from UTF-8 with to, and back to the same UTF-8 with back.  Put its
+ * bytes into buf, which has room for size bytes, and return their
+ * number, or -1 if the character set does not have u.
+ *
+ * libiconv on macOS quietly puts a similar character in place of one
+ * that the character set does not have (U+2500 becomes '-' in CP1251)
+ * and reports success; the way back finds that out.
+ */
+static int ucs_to_locale_bytes(iconv_t to, iconv_t back, u32b u,
+                               char *buf, size_t size)
+{
+	byte utf8[KOI8_UTF8_MAX];
+	char again[16];
+	size_t len;
+	int n, m;
+
+	/* No conversion */
+	if ((to == NO_ICONV) || (back == NO_ICONV)) return (-1);
+
+	/* All the characters of KOI8-R are below U+10000 */
+	if (u >= 0x10000) return (-1);
+
+	len = utf8_encode(utf8, u);
+
+	n = run_iconv(to, (cptr)utf8, len, buf, size);
+	if (n <= 0) return (-1);
+
+	m = run_iconv(back, buf, (size_t)n, again, sizeof(again));
+	if ((m != (int)len) || memcmp(again, utf8, len)) return (-1);
+
+	return (n);
+}
+
+
+/*
+ * Open the conversions from UTF-8 to the character set of the locale
+ * (*to) and back (*back).  Either is NO_ICONV if iconv does not know the
+ * character set.
+ */
+static void open_locale_iconv(iconv_t *to, iconv_t *back)
+{
+	cptr codeset = nl_langinfo(CODESET);
+
+	*to = *back = NO_ICONV;
+
+	if (!codeset || !*codeset) return;
+
+	*to = iconv_open(codeset, "UTF-8");
+	*back = iconv_open("UTF-8", codeset);
+}
+
+
+/*
+ * Close the conversions of open_locale_iconv()
+ */
+static void close_locale_iconv(iconv_t to, iconv_t back)
+{
+	if (to != NO_ICONV) (void)iconv_close(to);
+	if (back != NO_ICONV) (void)iconv_close(back);
+}
+
+
+/*
+ * Whether mbtowc() makes one wide character of all the n bytes at buf;
+ * put it into *wc
+ */
+static bool bytes_to_wchar(cptr buf, int n, wchar_t *wc)
+{
+	if (n <= 0) return (FALSE);
+
+	(void)mbtowc(NULL, NULL, 0);
+	return (mbtowc(wc, buf, (size_t)n) == n);
+}
+
+
+/*
+ * Whether wctomb() writes the wide character wc as bytes; put them into
+ * buf, which has room for MB_LEN_MAX bytes, and their number into *n
+ */
+static bool wchar_to_bytes(wchar_t wc, char *buf, int *n)
+{
+	(void)wctomb(NULL, 0);
+	*n = wctomb(buf, wc);
+
+	return (*n > 0);
+}
+
+
+/*
+ * Whether wchar_t is Unicode in the current locale
+ */
+bool koi8_locale_wchar_is_unicode(void)
+{
+	char buf[MB_LEN_MAX];
+	iconv_t to, back;
+	wchar_t wc;
+	bool unicode = TRUE;
+	int n, c;
+
+	/* The small letter a to bytes, and back */
+	if (wchar_to_bytes((wchar_t)0x0430, buf, &n) &&
+	    bytes_to_wchar(buf, n, &wc) && (wc == (wchar_t)0x0430))
+	{
+		return (TRUE);
+	}
+
+	/* The first character of KOI8-R that iconv converts tells */
+	open_locale_iconv(&to, &back);
+
+	for (c = 0xFF; c >= 0x80; c--)
+	{
+		u32b u = koi8_to_ucs((byte)c);
+
+		n = ucs_to_locale_bytes(to, back, u, buf, sizeof(buf));
+		if (n <= 0) continue;
+
+		unicode = (bytes_to_wchar(buf, n, &wc) && (wc == (wchar_t)u));
+		break;
+	}
+
+	close_locale_iconv(to, back);
+
+	return (unicode);
+}
+
+
+/*
+ * Find the wide character of the locale for the code point u: in *wc,
+ * if the locale can write it and it is printable and one cell wide.
+ * unicode is koi8_locale_wchar_is_unicode(); to and back are the
+ * conversions of open_locale_iconv(), used if it is FALSE.
+ */
+static bool locale_wchar(u32b u, bool unicode, iconv_t to, iconv_t back,
+                         wchar_t *wc)
+{
+	char buf[MB_LEN_MAX];
+	char again[MB_LEN_MAX];
+	int n, m;
+
+	if (unicode)
+	{
+		/* The code point, if the locale writes it and reads it back */
+		wchar_t check;
+
+		*wc = (wchar_t)u;
+		if (!wchar_to_bytes(*wc, buf, &n)) return (FALSE);
+		if (!bytes_to_wchar(buf, n, &check) || (check != *wc)) return (FALSE);
+	}
+	else
+	{
+		/* The bytes of the character set, and their wide character */
+		n = ucs_to_locale_bytes(to, back, u, buf, sizeof(buf));
+		if (!bytes_to_wchar(buf, n, wc)) return (FALSE);
+
+		/* It must give the same bytes */
+		if (!wchar_to_bytes(*wc, again, &m)) return (FALSE);
+		if ((m != n) || memcmp(again, buf, (size_t)n)) return (FALSE);
+	}
+
+	/* One printable cell */
+	return (iswprint((wint_t)*wc) && (wcwidth(*wc) == 1));
+}
+
+
+/*
+ * The wide characters of the KOI8-R bytes in the current locale
+ */
+int koi8_locale_wchars(wchar_t *table)
+{
+	bool unicode = koi8_locale_wchar_is_unicode();
+	iconv_t to = NO_ICONV, back = NO_ICONV;
+	int replaced = 0;
+	int c;
+
+	/* The conversions, where wchar_t is not Unicode */
+	if (!unicode) open_locale_iconv(&to, &back);
+
+	for (c = 0; c < KOI8_WCHARS; c++)
+	{
+		wchar_t wc;
+
+		/* Printable ASCII */
+		if ((c >= 0x20) && (c < 0x7F))
+		{
+			table[c] = (wchar_t)c;
+		}
+
+		/* The character itself */
+		else if ((c >= 0x80) &&
+		         locale_wchar(koi8_to_ucs((byte)c), unicode, to, back, &wc))
+		{
+			table[c] = wc;
+		}
+
+		/* Control characters, and what the terminal cannot show */
+		else
+		{
+			table[c] = (wchar_t)koi8_to_ascii((byte)c);
+			if (c >= 0x80) replaced++;
+		}
+	}
+
+	close_locale_iconv(to, back);
+
+	return (replaced);
+}
+
+
+/*
+ * The KOI8-R byte of a wide character of the locale
+ */
+int koi8_from_locale_wchar(const wchar_t *table, wchar_t w)
+{
+	int c;
+
+	/* ASCII (wchar_t may be signed or not) */
+	if ((unsigned long)w < 0x80) return ((int)w);
+
+	/*
+	 * The bytes 0x80-0xFF.  An ASCII replacement in the table is below
+	 * 0x80, so it never matches here.
+	 */
+	for (c = 0x80; c < KOI8_WCHARS; c++)
+	{
+		if (table[c] == w) return (c);
+	}
+
+	/* Not a character of KOI8-R */
+	return (-1);
 }

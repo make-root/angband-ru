@@ -273,5 +273,13 @@ AC_FUNC_STRFTIME
 AC_FUNC_VPRINTF
 AC_CHECK_FUNCS(gethostname mkdir select strstr strtol usleep mkstemp setegid)
 
+dnl iconv(3): src/z-koi8.c uses it to find the characters of KOI8-R in
+dnl the character set of the terminal, where wchar_t is not Unicode (the
+dnl single-byte locales of macOS).  It is in the C library of glibc and
+dnl in libiconv on macOS.
+AC_SEARCH_LIBS([iconv_open], [iconv], [],
+  [AC_MSG_ERROR([iconv_open() was not found, neither in the C library
+nor in libiconv (-liconv).  The game needs iconv(3).])])
+
 AC_CONFIG_FILES([Makefile src/Makefile src/lua/Makefile lib/Makefile lib/apex/Makefile lib/bone/Makefile lib/data/Makefile lib/edit/Makefile lib/file/Makefile lib/help/Makefile lib/info/Makefile lib/pref/Makefile lib/save/Makefile lib/script/Makefile lib/user/Makefile lib/xtra/Makefile lib/xtra/font/Makefile])
 AC_OUTPUT
