@@ -454,7 +454,9 @@ errr process_pref_file_command(char *buf)
 
 		text_to_ascii(tmp, sizeof(tmp), zz[1]);
 		if (!tmp[0] || tmp[1]) return (1);
-		i = (long)tmp[0];
+
+		/* The key as an index: a KOI8-R letter is above 0x7F */
+		i = (long)(byte)tmp[0];
 
 		string_free(keymap_act[mode][i]);
 

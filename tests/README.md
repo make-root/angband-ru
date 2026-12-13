@@ -146,13 +146,29 @@ Escape, Enter, Ctrl keys and the escape sequences of the arrow keys
 terminal (`\xC1` in a UTF-8 terminal: a KOI8-R key sent with the wrong
 `--key-encoding`) are dropped too, but on macOS curses drops with them
 the keys that follow in the same step (up to about 50 bytes), so put
-such a byte in a step of its own.  Do not send the byte 0xFF (`Ъ` in
-KOI8-R) on Linux: the game sets the quit character of the terminal to
-it (`keymap_game_prepare()` in `src/main-gcu.c`, `(char)-1` meant as
-"disabled", which it is only on macOS), so it sends SIGQUIT.  Before
-task T4.3 the game took every
+such a byte in a step of its own.  Before task T4.3 the game took every
 byte as a KOI8-R key, whatever the locale: a Russian letter in UTF-8
-became two wrong characters.
+became two wrong characters.  Before task T4.3a the game on Linux made
+the byte 0xFF (`Ъ` in KOI8-R) the quit character of the terminal
+(`keymap_game_prepare()` in `src/main-gcu.c` wrote `(char)-1` for
+"disabled", which is right on macOS, but on Linux the value is 0), so
+that letter sent SIGQUIT; now the value comes from `_POSIX_VDISABLE`.
+
+The game sets three control keys of the terminal itself
+(`keymap_game_prepare()`): Ctrl-C (`^c`) is the interrupt character,
+Ctrl-Z (`^z`) the suspend character, and the quit character is off.
+
+- Ctrl-C sends SIGINT (`handle_signal_simple()` in `src/files.c`).
+  Before there is a character (e.g. in the menus of the character
+  creation) the game quits at once.  In the game the first one does
+  nothing visible, the next ones beep, the fourth in a row prints
+  `Будет совершено самоубийство!`, and the fifth kills the character
+  ("прерыванием") and shows the tombstone.  Any other key starts the
+  count again.
+- Ctrl-Z sends SIGTSTP: the game leaves curses and stops itself with
+  SIGSTOP (`handle_signal_suspend()`).  `ptyrun.py` cannot continue
+  it, so the run ends with the timeout.
+- Ctrl-\ (`\x1C`) is an ordinary key: `Нажмите '?' для справки.`.
 
 A keys file is UTF-8 text with one step per line.  Blank lines and lines
 whose first non-blank character is `#` are skipped.  Whitespace at both

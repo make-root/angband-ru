@@ -370,11 +370,58 @@ static void keymap_norm_prepare(void)
 }
 
 
+#if defined(USE_TPOSIX) || defined(USE_TERMIO)
+
+/*
+ * The value of an entry of c_cc[] that disables that special character.
+ *
+ * It is 0xFF on macOS and the BSDs, but 0 on Linux.  The game used to
+ * write (char)-1 everywhere, which on Linux made the byte 0xFF, the
+ * KOI8-R letter "hard sign", the QUIT character: typing that letter in
+ * a KOI8-R terminal sent SIGQUIT and quit the game.
+ */
+static unsigned char gcu_vdisable(void)
+{
+	long v = -1;
+
+#ifdef _POSIX_VDISABLE
+
+	/*
+	 * Known at compile time, unless it is -1.  Not a test in #if:
+	 * macOS defines it as ((unsigned char)'\377').
+	 */
+	v = (long)(_POSIX_VDISABLE);
+
+#endif
+
+#ifdef _PC_VDISABLE
+
+	/* Ask the terminal */
+	if (v == -1) v = fpathconf(0, _PC_VDISABLE);
+
+#endif
+
+	/* Unknown: keep the old value */
+	if (v == -1) return ((unsigned char)-1);
+
+	return ((unsigned char)v);
+}
+
+#endif /* USE_TPOSIX || USE_TERMIO */
+
+
 /*
  * Save the keymaps (normal and game)
  */
 static void keymap_game_prepare(void)
 {
+
+#if defined(USE_TPOSIX) || defined(USE_TERMIO)
+
+	/* The value that disables a special character */
+	unsigned char vdisable = gcu_vdisable();
+
+#endif
 
 #ifdef USE_TPOSIX
 
@@ -390,11 +437,11 @@ static void keymap_game_prepare(void)
 	/* Hack -- Leave "VSTART/VSTOP" alone */
 
 	/* Disable the standard control characters */
-	game_termios.c_cc[VQUIT] = (char)-1;
-	game_termios.c_cc[VERASE] = (char)-1;
-	game_termios.c_cc[VKILL] = (char)-1;
-	game_termios.c_cc[VEOF] = (char)-1;
-	game_termios.c_cc[VEOL] = (char)-1;
+	game_termios.c_cc[VQUIT] = vdisable;
+	game_termios.c_cc[VERASE] = vdisable;
+	game_termios.c_cc[VKILL] = vdisable;
+	game_termios.c_cc[VEOF] = vdisable;
+	game_termios.c_cc[VEOL] = vdisable;
 
 	/* Normally, block until a character is read */
 	game_termios.c_cc[VMIN] = 1;
@@ -416,22 +463,22 @@ static void keymap_game_prepare(void)
 	/* Hack -- Leave "VSTART/VSTOP" alone */
 
 	/* Disable the standard control characters */
-	game_termio.c_cc[VQUIT] = (char)-1;
-	game_termio.c_cc[VERASE] = (char)-1;
-	game_termio.c_cc[VKILL] = (char)-1;
-	game_termio.c_cc[VEOF] = (char)-1;
-	game_termio.c_cc[VEOL] = (char)-1;
+	game_termio.c_cc[VQUIT] = vdisable;
+	game_termio.c_cc[VERASE] = vdisable;
+	game_termio.c_cc[VKILL] = vdisable;
+	game_termio.c_cc[VEOF] = vdisable;
+	game_termio.c_cc[VEOL] = vdisable;
 
 #if 0
 	/* Disable the non-posix control characters */
-	game_termio.c_cc[VEOL2] = (char)-1;
-	game_termio.c_cc[VSWTCH] = (char)-1;
-	game_termio.c_cc[VDSUSP] = (char)-1;
-	game_termio.c_cc[VREPRINT] = (char)-1;
-	game_termio.c_cc[VDISCARD] = (char)-1;
-	game_termio.c_cc[VWERASE] = (char)-1;
-	game_termio.c_cc[VLNEXT] = (char)-1;
-	game_termio.c_cc[VSTATUS] = (char)-1;
+	game_termio.c_cc[VEOL2] = vdisable;
+	game_termio.c_cc[VSWTCH] = vdisable;
+	game_termio.c_cc[VDSUSP] = vdisable;
+	game_termio.c_cc[VREPRINT] = vdisable;
+	game_termio.c_cc[VDISCARD] = vdisable;
+	game_termio.c_cc[VWERASE] = vdisable;
+	game_termio.c_cc[VLNEXT] = vdisable;
+	game_termio.c_cc[VSTATUS] = vdisable;
 #endif
 
 	/* Normally, block until a character is read */
@@ -441,6 +488,11 @@ static void keymap_game_prepare(void)
 #endif
 
 #ifdef USE_TCHARS
+
+	/*
+	 * The old BSD interface (sgtty) disables a character with -1, so
+	 * (char)-1 below is right.  It is not built on macOS and Linux.
+	 */
 
 	/* Get the default game characters */
 	(void)ioctl(0, TIOCGETP, (char *)&game_ttyb);
