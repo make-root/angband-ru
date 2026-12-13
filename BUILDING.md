@@ -17,7 +17,12 @@ program, on macOS and on Linux.
   and that with them the UTF-8 letter U+0430 (Cyrillic small a) becomes
   the KOI8-R byte 0xC1, and stops with an error if not.  Tested with GCC
   16.2 on macOS and GCC 14.2 on Debian 13.
-- **ncurses** with its headers.
+- **ncurses with the wide-character functions** (ncursesw) and its
+  headers.  `configure` takes the flags from `ncursesw6-config` (or
+  `ncursesw5-config`) if there is one, as on Linux, or else links
+  `-lncursesw` or `-lncurses`; the library must have `mvwaddnwstr()`
+  and `get_wch()`.  Without such a library the game is built without
+  the curses front-end, and `configure` warns about it.
 - `make` and a POSIX shell.
 
 `configure`, `aclocal.m4`, `src/autoconf.h.in` and the `Makefile.in`
@@ -33,7 +38,9 @@ together with the change.
 On macOS, `cc` and `gcc` are Apple clang.  Install GCC from Homebrew
 and give it to `configure` in `CC`.  Homebrew names the program after
 the version of GCC: `gcc-16` for GCC 16.  The ncurses of the macOS SDK
-(Xcode or the Command Line Tools) is enough.
+(Xcode or the Command Line Tools) is enough: it has the wide-character
+functions, which its header declares when `_XOPEN_SOURCE_EXTENDED` is
+defined, as `src/main-gcu.c` does.
 
 ```
 brew install gcc
@@ -48,7 +55,8 @@ this.
 ## Linux
 
 `configure` finds GCC by itself.  On Debian and Ubuntu, install the
-compiler and the ncurses headers, then build:
+compiler and the ncurses headers (`libncurses-dev` has ncursesw),
+then build:
 
 ```
 sudo apt-get install gcc make libncurses-dev

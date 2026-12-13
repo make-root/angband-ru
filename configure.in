@@ -112,28 +112,74 @@ else
   dnl SGI (IRIX) may need -lsun for the NIS version of getpwnam
   AC_CHECK_LIB(sun, getpwnam)
 
-  dnl Check for ncurses, curses, or termcap
-  dnl Try -lncurses, -lcurses, -lcurses -ltermcap, and finally plain -ltermcap
+  dnl Check for a curses library with the wide-character functions of
+  dnl X/Open curses (ncursesw).  The game keeps its text in KOI8-R, and
+  dnl main-gcu.c needs these functions to show it in the encoding of the
+  dnl terminal, so a curses without them will not do.  The candidates, in
+  dnl this order:
+  dnl - the flags from ncursesw6-config or ncursesw5-config
+  dnl   (AM_PATH_NCURSESW, see acinclude.m4); so Linux finds -lncursesw;
+  dnl - -lncursesw, for systems without the script;
+  dnl - -lncurses: the system ncurses of macOS has the wide-character
+  dnl   functions, and its header declares them when
+  dnl   _XOPEN_SOURCE_EXTENDED is defined.
+  dnl A candidate is taken if a program that defines
+  dnl _XOPEN_SOURCE_EXTENDED and includes <ncurses.h>, as main-gcu.c does,
+  dnl compiles and links with calls to mvwaddnwstr and get_wch.
+  dnl Without such a library the game has no curses front-end; then, as
+  dnl before when no curses was found, configure looks for termcap.
+  angband_ncursesw_config=no
+  AM_PATH_NCURSESW([angband_ncursesw_config=yes])
+  if test "$angband_ncursesw_config" = no; then
+    AC_MSG_NOTICE([looking for wide-character curses without the script])
+  fi
+  angband_save_CPPFLAGS="$CPPFLAGS"
+  angband_save_LIBS="$LIBS"
   use_ncurses=no
-  AC_CHECK_LIB(ncurses, initscr,
-    [AC_CHECK_HEADER(ncurses.h, use_ncurses=yes,
-       [AC_CHECK_HEADER(/usr/include/ncurses/ncurses.h,
-          [CFLAGS="-I/usr/include/ncurses $CFLAGS" use_ncurses=yes])])])
+  for angband_curses in config ncursesw ncurses; do
+    if test "$angband_curses" = config; then
+      test "$angband_ncursesw_config" = yes || continue
+      angband_curses_cflags="$NCURSES_CFLAGS"
+      angband_curses_libs="$NCURSES_LIBS"
+    else
+      angband_curses_cflags=""
+      angband_curses_libs="-l$angband_curses"
+    fi
+    AC_MSG_CHECKING([for wide-character curses functions with $angband_curses_libs])
+    CPPFLAGS="$angband_save_CPPFLAGS $angband_curses_cflags"
+    LIBS="$angband_curses_libs $angband_save_LIBS"
+    AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+#define _XOPEN_SOURCE_EXTENDED 1
+#include <ncurses.h>
+]], [[
+wint_t c;
+mvwaddnwstr(stdscr, 0, 0, L"a", 1);
+return get_wch(&c);
+]])],
+      [use_ncurses=yes])
+    AC_MSG_RESULT([$use_ncurses])
+    CPPFLAGS="$angband_save_CPPFLAGS"
+    LIBS="$angband_save_LIBS"
+    test "$use_ncurses" = yes && break
+  done
   if test "$use_ncurses" = yes; then
     AC_DEFINE([USE_GCU], 1, [Use the curses front-end])
     AC_DEFINE([USE_NCURSES], 1, [Use the ncurses library])
-    LIBS="-lncurses $LIBS"
+    if test -n "$angband_curses_cflags"; then
+      CPPFLAGS="$CPPFLAGS $angband_curses_cflags"
+    fi
+    LIBS="$angband_curses_libs $LIBS"
+    dnl Some systems keep the terminfo part of ncurses apart (as Angband
+    dnl 4.2.6 checks, too).
+    AC_SEARCH_LIBS([keypad], [tinfow tinfo])
   else
-    AC_CHECK_LIB(curses, initscr,
-      [AC_DEFINE([USE_GCU], 1, [Use the curses front-end])
-       LIBS="-lcurses $LIBS"],
-      [AC_CHECK_LIB(curses, endwin,
-         [AC_DEFINE([USE_GCU], 1, [Use the curses front-end])
-          LIBS="-lcurses -ltermcap $LIBS"],
-         [AC_CHECK_LIB(termcap, tgetent,
-            [AC_DEFINE([USE_CAP], 1, [Use the libtermcap front-end])
-             LIBS="-ltermcap $LIBS"])],
-         -ltermcap)])
+    AC_MSG_WARN([no curses library with the wide-character functions
+(ncursesw) was found, so the game is built without the curses front-end.
+On Linux, install the development files of ncurses, for example the
+package libncurses-dev on Debian.])
+    AC_CHECK_LIB(termcap, tgetent,
+      [AC_DEFINE([USE_CAP], 1, [Use the libtermcap front-end])
+       LIBS="-ltermcap $LIBS"])
   fi
 
   dnl Check for GTK

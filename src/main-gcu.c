@@ -68,6 +68,16 @@
  * Include the proper "header" file
  */
 #ifdef USE_NCURSES
+
+/*
+ * The wide-character functions (mvwaddnwstr(), get_wch() and others) are
+ * declared only with _XOPEN_SOURCE_EXTENDED, at least on macOS; configure
+ * checks for them in the same way.  As in Angband 4.2.6.
+ */
+# ifndef _XOPEN_SOURCE_EXTENDED
+#  define _XOPEN_SOURCE_EXTENDED 1
+# endif
+
 # include <ncurses.h>
 #else
 # include <curses.h>

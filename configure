@@ -638,6 +638,9 @@ X_PRE_LIBS
 X_CFLAGS
 CPP
 XMKMF
+NCURSES_LIBS
+NCURSES_CFLAGS
+NCURSES_CONFIG
 ANGBAND_OBJS
 host_os
 host_vendor
@@ -751,6 +754,9 @@ enable_jobserver
 with_setgid
 with_libpath
 enable_dependency_tracking
+with_ncurses_prefix
+with_ncurses_exec_prefix
+enable_ncursestest
 with_x
 enable_gtk
 '
@@ -762,6 +768,7 @@ CFLAGS
 LDFLAGS
 LIBS
 CPPFLAGS
+NCURSES_CONFIG
 XMKMF
 CPP'
 
@@ -1400,6 +1407,7 @@ Optional Features:
                           do not reject slow dependency extractors
   --disable-dependency-tracking
                           speeds up one-time build
+  --disable-ncursestest   do not try to compile and run a test ncurses program
   --enable-gtk            enable the GTK X11 module
 
 Optional Packages:
@@ -1407,6 +1415,11 @@ Optional Packages:
   --without-PACKAGE       do not use PACKAGE (same as --with-PACKAGE=no)
   --with-setgid=NAME      install angband as group NAME
   --with-libpath=path     specify the path to the Angband lib folder
+  --with-ncurses-prefix=PFX
+                          set prefix where ncurses is installed (optional)
+  --with-ncurses-exec-prefix=PFX
+                          set exec prefix where ncurses is installed
+                          (optional)
   --with-x                use the X Window System
 
 Some influential environment variables:
@@ -1417,6 +1430,9 @@ Some influential environment variables:
   LIBS        libraries to pass to the linker, e.g. -l<library>
   CPPFLAGS    (Objective) C/C++ preprocessor flags, e.g. -I<include dir> if
               you have headers in a nonstandard directory <include dir>
+  NCURSES_CONFIG
+              full path to the script for querying details about how to
+              compile and link with an installed ncurses library
   XMKMF       Path to xmkmf, Makefile generator for X Window System
   CPP         C preprocessor
 
@@ -1589,40 +1605,49 @@ fi
 
 } # ac_fn_c_try_link
 
-# ac_fn_c_check_header_compile LINENO HEADER VAR INCLUDES
-# -------------------------------------------------------
-# Tests whether HEADER exists and can be compiled using the include files in
-# INCLUDES, setting the cache variable VAR accordingly.
-ac_fn_c_check_header_compile ()
+# ac_fn_c_try_run LINENO
+# ----------------------
+# Try to run conftest.$ac_ext, and return whether this succeeded. Assumes that
+# executables *can* be run.
+ac_fn_c_try_run ()
 {
   as_lineno=${as_lineno-"$1"} as_lineno_stack=as_lineno_stack=$as_lineno_stack
-  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $2" >&5
-printf %s "checking for $2... " >&6; }
-if eval test \${$3+y}
-then :
-  printf %s "(cached) " >&6
-else case e in #(
-  e) cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-$4
-#include <$2>
-_ACEOF
-if ac_fn_c_try_compile "$LINENO"
-then :
-  eval "$3=yes"
-else case e in #(
-  e) eval "$3=no" ;;
+  if { { ac_try="$ac_link"
+case "(($ac_try" in
+  *\"* | *\`* | *\\*) ac_try_echo=\$ac_try;;
+  *) ac_try_echo=$ac_try;;
 esac
-fi
-rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext ;;
+eval ac_try_echo="\"\$as_me:${as_lineno-$LINENO}: $ac_try_echo\""
+printf '%s\n' "$ac_try_echo"; } >&5
+  (eval "$ac_link") 2>&5
+  ac_status=$?
+  printf '%s\n' "$as_me:${as_lineno-$LINENO}: \$? = $ac_status" >&5
+  test $ac_status = 0; } && { ac_try='./conftest$ac_exeext'
+  { { case "(($ac_try" in
+  *\"* | *\`* | *\\*) ac_try_echo=\$ac_try;;
+  *) ac_try_echo=$ac_try;;
 esac
-fi
-eval ac_res=\$$3
-	       { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_res" >&5
-printf '%s\n' "$ac_res" >&6; }
-  eval $as_lineno_stack; ${as_lineno_stack:+:} unset as_lineno
+eval ac_try_echo="\"\$as_me:${as_lineno-$LINENO}: $ac_try_echo\""
+printf '%s\n' "$ac_try_echo"; } >&5
+  (eval "$ac_try") 2>&5
+  ac_status=$?
+  printf '%s\n' "$as_me:${as_lineno-$LINENO}: \$? = $ac_status" >&5
+  test $ac_status = 0; }; }
+then :
+  ac_retval=0
+else case e in #(
+  e) printf '%s\n' "$as_me: program exited with status $ac_status" >&5
+       printf '%s\n' "$as_me: failed program was:" >&5
+sed 's/^/| /' conftest.$ac_ext >&5
 
-} # ac_fn_c_check_header_compile
+       ac_retval=$ac_status ;;
+esac
+fi
+  rm -rf conftest.dSYM conftest_ipa8_conftest.oo
+  eval $as_lineno_stack; ${as_lineno_stack:+:} unset as_lineno
+  as_fn_set_status $ac_retval
+
+} # ac_fn_c_try_run
 
 # ac_fn_c_try_cpp LINENO
 # ----------------------
@@ -1727,6 +1752,41 @@ printf '%s\n' "$ac_res" >&6; }
 
 } # ac_fn_c_check_func
 
+# ac_fn_c_check_header_compile LINENO HEADER VAR INCLUDES
+# -------------------------------------------------------
+# Tests whether HEADER exists and can be compiled using the include files in
+# INCLUDES, setting the cache variable VAR accordingly.
+ac_fn_c_check_header_compile ()
+{
+  as_lineno=${as_lineno-"$1"} as_lineno_stack=as_lineno_stack=$as_lineno_stack
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $2" >&5
+printf %s "checking for $2... " >&6; }
+if eval test \${$3+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+$4
+#include <$2>
+_ACEOF
+if ac_fn_c_try_compile "$LINENO"
+then :
+  eval "$3=yes"
+else case e in #(
+  e) eval "$3=no" ;;
+esac
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext ;;
+esac
+fi
+eval ac_res=\$$3
+	       { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_res" >&5
+printf '%s\n' "$ac_res" >&6; }
+  eval $as_lineno_stack; ${as_lineno_stack:+:} unset as_lineno
+
+} # ac_fn_c_check_header_compile
+
 # ac_fn_c_check_type LINENO TYPE VAR INCLUDES
 # -------------------------------------------
 # Tests whether TYPE exists after having included INCLUDES, setting cache
@@ -1785,50 +1845,6 @@ printf '%s\n' "$ac_res" >&6; }
   eval $as_lineno_stack; ${as_lineno_stack:+:} unset as_lineno
 
 } # ac_fn_c_check_type
-
-# ac_fn_c_try_run LINENO
-# ----------------------
-# Try to run conftest.$ac_ext, and return whether this succeeded. Assumes that
-# executables *can* be run.
-ac_fn_c_try_run ()
-{
-  as_lineno=${as_lineno-"$1"} as_lineno_stack=as_lineno_stack=$as_lineno_stack
-  if { { ac_try="$ac_link"
-case "(($ac_try" in
-  *\"* | *\`* | *\\*) ac_try_echo=\$ac_try;;
-  *) ac_try_echo=$ac_try;;
-esac
-eval ac_try_echo="\"\$as_me:${as_lineno-$LINENO}: $ac_try_echo\""
-printf '%s\n' "$ac_try_echo"; } >&5
-  (eval "$ac_link") 2>&5
-  ac_status=$?
-  printf '%s\n' "$as_me:${as_lineno-$LINENO}: \$? = $ac_status" >&5
-  test $ac_status = 0; } && { ac_try='./conftest$ac_exeext'
-  { { case "(($ac_try" in
-  *\"* | *\`* | *\\*) ac_try_echo=\$ac_try;;
-  *) ac_try_echo=$ac_try;;
-esac
-eval ac_try_echo="\"\$as_me:${as_lineno-$LINENO}: $ac_try_echo\""
-printf '%s\n' "$ac_try_echo"; } >&5
-  (eval "$ac_try") 2>&5
-  ac_status=$?
-  printf '%s\n' "$as_me:${as_lineno-$LINENO}: \$? = $ac_status" >&5
-  test $ac_status = 0; }; }
-then :
-  ac_retval=0
-else case e in #(
-  e) printf '%s\n' "$as_me: program exited with status $ac_status" >&5
-       printf '%s\n' "$as_me: failed program was:" >&5
-sed 's/^/| /' conftest.$ac_ext >&5
-
-       ac_retval=$ac_status ;;
-esac
-fi
-  rm -rf conftest.dSYM conftest_ipa8_conftest.oo
-  eval $as_lineno_stack; ${as_lineno_stack:+:} unset as_lineno
-  as_fn_set_status $ac_retval
-
-} # ac_fn_c_try_run
 ac_configure_args_raw=
 for ac_arg
 do
@@ -5412,97 +5428,369 @@ then :
 fi
 
 
-      use_ncurses=no
-  ac_header= ac_cache=
-for ac_item in $ac_header_c_list
-do
-  if test $ac_cache; then
-    ac_fn_c_check_header_compile "$LINENO" $ac_header ac_cv_header_$ac_cache "$ac_includes_default"
-    if eval test \"x\$ac_cv_header_$ac_cache\" = xyes; then
-      printf '%s\n' "#define $ac_item 1" >> confdefs.h
-    fi
-    ac_header= ac_cache=
-  elif test $ac_header; then
-    ac_cache=$ac_item
-  else
-    ac_header=$ac_item
-  fi
-done
+                                  angband_ncursesw_config=no
 
-
-
-
-
-
-
-
-if test $ac_cv_header_stdlib_h = yes && test $ac_cv_header_string_h = yes
+# Check whether --with-ncurses-prefix was given.
+if test ${with_ncurses_prefix+y}
 then :
-
-printf '%s\n' "#define STDC_HEADERS 1" >>confdefs.h
-
+  withval=$with_ncurses_prefix; ncurses_prefix="$withval"
+else case e in #(
+  e) ncurses_prefix="" ;;
+esac
 fi
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for initscr in -lncurses" >&5
-printf %s "checking for initscr in -lncurses... " >&6; }
-if test ${ac_cv_lib_ncurses_initscr+y}
+
+
+# Check whether --with-ncurses-exec-prefix was given.
+if test ${with_ncurses_exec_prefix+y}
+then :
+  withval=$with_ncurses_exec_prefix; ncurses_exec_prefix="$withval"
+else case e in #(
+  e) ncurses_exec_prefix="" ;;
+esac
+fi
+
+# Check whether --enable-ncursestest was given.
+if test ${enable_ncursestest+y}
+then :
+  enableval=$enable_ncursestest;
+else case e in #(
+  e) enable_ncursestest=yes ;;
+esac
+fi
+
+
+
+# Holds variations of the name of the script used to query the ncurses
+# installation.
+ncurses_config_progs="ncursesw6-config ncursesw5-config"
+
+  if test x$ncurses_exec_prefix != x ; then
+     for ac_prog in $ncurses_config_progs
+do
+  # Extract the first word of "$ac_prog", so it can be a program name with args.
+set dummy $ac_prog; ac_word=$2
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
+printf %s "checking for $ac_word... " >&6; }
+if test ${ac_cv_path_NCURSES_CONFIG+y}
 then :
   printf %s "(cached) " >&6
 else case e in #(
-  e) ac_check_lib_save_LIBS=$LIBS
-LIBS="-lncurses  $LIBS"
-cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+  e) case $NCURSES_CONFIG in
+  [\\/]* | ?:[\\/]*)
+  ac_cv_path_NCURSES_CONFIG="$NCURSES_CONFIG" # Let the user override the test with a path.
+  ;;
+  *)
+  as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
+for as_dir in $ncurses_exec_prefix/bin
+do
+  IFS=$as_save_IFS
+  case $as_dir in #(((
+    '') as_dir=./ ;;
+    */) ;;
+    *) as_dir=$as_dir/ ;;
+  esac
+    for ac_exec_ext in '' $ac_executable_extensions; do
+  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
+    ac_cv_path_NCURSES_CONFIG="$as_dir$ac_word$ac_exec_ext"
+    printf '%s\n' "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
+    break 2
+  fi
+done
+  done
+IFS=$as_save_IFS
+
+  ;;
+esac ;;
+esac
+fi
+NCURSES_CONFIG=$ac_cv_path_NCURSES_CONFIG
+if test -n "$NCURSES_CONFIG"; then
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $NCURSES_CONFIG" >&5
+printf '%s\n' "$NCURSES_CONFIG" >&6; }
+else
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+fi
+
+
+  test -n "$NCURSES_CONFIG" && break
+done
+test -n "$NCURSES_CONFIG" || NCURSES_CONFIG="no"
+
+  fi
+  if test x$ncurses_prefix != x ; then
+     for ac_prog in $ncurses_config_progs
+do
+  # Extract the first word of "$ac_prog", so it can be a program name with args.
+set dummy $ac_prog; ac_word=$2
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
+printf %s "checking for $ac_word... " >&6; }
+if test ${ac_cv_path_NCURSES_CONFIG+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) case $NCURSES_CONFIG in
+  [\\/]* | ?:[\\/]*)
+  ac_cv_path_NCURSES_CONFIG="$NCURSES_CONFIG" # Let the user override the test with a path.
+  ;;
+  *)
+  as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
+for as_dir in $ncurses_prefix/bin
+do
+  IFS=$as_save_IFS
+  case $as_dir in #(((
+    '') as_dir=./ ;;
+    */) ;;
+    *) as_dir=$as_dir/ ;;
+  esac
+    for ac_exec_ext in '' $ac_executable_extensions; do
+  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
+    ac_cv_path_NCURSES_CONFIG="$as_dir$ac_word$ac_exec_ext"
+    printf '%s\n' "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
+    break 2
+  fi
+done
+  done
+IFS=$as_save_IFS
+
+  ;;
+esac ;;
+esac
+fi
+NCURSES_CONFIG=$ac_cv_path_NCURSES_CONFIG
+if test -n "$NCURSES_CONFIG"; then
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $NCURSES_CONFIG" >&5
+printf '%s\n' "$NCURSES_CONFIG" >&6; }
+else
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+fi
+
+
+  test -n "$NCURSES_CONFIG" && break
+done
+test -n "$NCURSES_CONFIG" || NCURSES_CONFIG="no"
+
+  fi
+
+  for ac_prog in $ncurses_config_progs
+do
+  # Extract the first word of "$ac_prog", so it can be a program name with args.
+set dummy $ac_prog; ac_word=$2
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
+printf %s "checking for $ac_word... " >&6; }
+if test ${ac_cv_path_NCURSES_CONFIG+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) case $NCURSES_CONFIG in
+  [\\/]* | ?:[\\/]*)
+  ac_cv_path_NCURSES_CONFIG="$NCURSES_CONFIG" # Let the user override the test with a path.
+  ;;
+  *)
+  as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
+for as_dir in $PATH
+do
+  IFS=$as_save_IFS
+  case $as_dir in #(((
+    '') as_dir=./ ;;
+    */) ;;
+    *) as_dir=$as_dir/ ;;
+  esac
+    for ac_exec_ext in '' $ac_executable_extensions; do
+  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
+    ac_cv_path_NCURSES_CONFIG="$as_dir$ac_word$ac_exec_ext"
+    printf '%s\n' "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
+    break 2
+  fi
+done
+  done
+IFS=$as_save_IFS
+
+  ;;
+esac ;;
+esac
+fi
+NCURSES_CONFIG=$ac_cv_path_NCURSES_CONFIG
+if test -n "$NCURSES_CONFIG"; then
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $NCURSES_CONFIG" >&5
+printf '%s\n' "$NCURSES_CONFIG" >&6; }
+else
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+fi
+
+
+  test -n "$NCURSES_CONFIG" && break
+done
+test -n "$NCURSES_CONFIG" || NCURSES_CONFIG="no"
+
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for ncurses - wide char support" >&5
+printf %s "checking for ncurses - wide char support... " >&6; }
+  no_ncurses=""
+  if test "$NCURSES_CONFIG" = "no" ; then
+    no_ncurses=yes
+  else
+    NCURSES_CFLAGS=`$NCURSES_CONFIG --cflags`
+    NCURSES_LIBS=`$NCURSES_CONFIG --libs`
+
+    ac_save_CFLAGS="$CFLAGS"
+    ac_save_LIBS="$LIBS"
+    CFLAGS="$CFLAGS $NCURSES_CFLAGS"
+    LIBS="$LIBS $NCURSES_LIBS"
+    rm -f conf.ncursestest
+    if test "$cross_compiling" = yes
+then :
+  echo $ac_n "cross compiling; assumed OK... $ac_c"
+else case e in #(
+  e) cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.
-   The 'extern "C"' is for builds by C++ compilers;
-   although this is not generally supported in C code supporting it here
-   has little cost and some practical benefit (sr 110532).  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char initscr (void);
+#include <stdio.h>
+#include "ncurses.h"
+
+int main (int argc, char *argv[])
+{
+  { FILE *fp = fopen("conf.ncursestest", "a"); if ( fp ) fclose(fp); }
+
+  return 0;
+}
+
+
+_ACEOF
+if ac_fn_c_try_run "$LINENO"
+then :
+
+else case e in #(
+  e) no_ncurses=yes ;;
+esac
+fi
+rm -f core *.core core.conftest.* gmon.out bb.out conftest$ac_exeext \
+  conftest.$ac_objext conftest.beam conftest.$ac_ext ;;
+esac
+fi
+
+  	CFLAGS="$ac_save_CFLAGS"
+  	LIBS="$ac_save_LIBS"
+  fi
+
+  if test "x$no_ncurses" = x ; then
+     { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf '%s\n' "yes" >&6; }
+     angband_ncursesw_config=yes
+  else
+     { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+     if test "$NCURSES_CONFIG" = "no" ; then
+       echo "*** The ncursesw6-config or ncursesw5-config script installed by"
+       echo "*** ncursesw could not be found.  If ncursesw was installed in"
+       echo "*** PREFIX, make sure PREFIX/bin is in your path, or set the"
+       echo "*** NCURSES_CONFIG environment variable to the full path to"
+       echo "*** ncursesw6-config or ncursesw5-config."
+     else
+       if test -f conf.ncursestest ; then
+         :
+       else
+          echo "*** Could not run ncurses test program, checking why..."
+          CFLAGS="$CFLAGS $NCURSES_CFLAGS"
+          LIBS="$LIBS $NCURSES_LIBS"
+          cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+#include <stdio.h>
+#include "ncurses.h"
+
 int
 main (void)
 {
-return initscr ();
+ return 0;
   ;
   return 0;
 }
 _ACEOF
 if ac_fn_c_try_link "$LINENO"
 then :
-  ac_cv_lib_ncurses_initscr=yes
+   echo "*** The test program compiled, but did not run. This usually means"
+          echo "*** that the run-time linker is not finding ncursesw. If it is not finding"
+          echo "*** ncursesw, you'll need to set your LD_LIBRARY_PATH environment variable,"
+          echo "*** or edit /etc/ld.so.conf to point to the installed location.  Also, make"
+          echo "*** sure you have run ldconfig if that is required on your system"
+          echo "***"
+          echo "*** If you have an old version installed, it is best to remove it, although"
+          echo "*** you may also be able to get things to work by modifying LD_LIBRARY_PATH"
 else case e in #(
-  e) ac_cv_lib_ncurses_initscr=no ;;
+  e)  echo "*** The test program failed to compile or link. See the file config.log for the"
+          echo "*** exact error that occured. This usually means ncursesw was incorrectly"
+          echo "*** installed or that you have moved ncursesw since it was installed. In the"
+          echo "*** latter case, you may want to edit the ncursesw6-config or"
+          echo "*** ncursesw5-config script: $NCURSES_CONFIG"  ;;
 esac
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.beam \
     conftest$ac_exeext conftest.$ac_ext
-LIBS=$ac_check_lib_save_LIBS ;;
-esac
-fi
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_ncurses_initscr" >&5
-printf '%s\n' "$ac_cv_lib_ncurses_initscr" >&6; }
-if test "x$ac_cv_lib_ncurses_initscr" = xyes
-then :
-  ac_fn_c_check_header_compile "$LINENO" "ncurses.h" "ac_cv_header_ncurses_h" "$ac_includes_default"
-if test "x$ac_cv_header_ncurses_h" = xyes
+          CFLAGS="$ac_save_CFLAGS"
+          LIBS="$ac_save_LIBS"
+       fi
+
+     fi
+     NCURSES_CFLAGS=""
+     NCURSES_LIBS=""
+     :
+  fi
+
+
+  rm -f conf.ncursestest
+
+  if test "$angband_ncursesw_config" = no; then
+    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: looking for wide-character curses without the script" >&5
+printf '%s\n' "$as_me: looking for wide-character curses without the script" >&6;}
+  fi
+  angband_save_CPPFLAGS="$CPPFLAGS"
+  angband_save_LIBS="$LIBS"
+  use_ncurses=no
+  for angband_curses in config ncursesw ncurses; do
+    if test "$angband_curses" = config; then
+      test "$angband_ncursesw_config" = yes || continue
+      angband_curses_cflags="$NCURSES_CFLAGS"
+      angband_curses_libs="$NCURSES_LIBS"
+    else
+      angband_curses_cflags=""
+      angband_curses_libs="-l$angband_curses"
+    fi
+    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for wide-character curses functions with $angband_curses_libs" >&5
+printf %s "checking for wide-character curses functions with $angband_curses_libs... " >&6; }
+    CPPFLAGS="$angband_save_CPPFLAGS $angband_curses_cflags"
+    LIBS="$angband_curses_libs $angband_save_LIBS"
+    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+#define _XOPEN_SOURCE_EXTENDED 1
+#include <ncurses.h>
+
+int
+main (void)
+{
+
+wint_t c;
+mvwaddnwstr(stdscr, 0, 0, L"a", 1);
+return get_wch(&c);
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
 then :
   use_ncurses=yes
-else case e in #(
-  e) ac_fn_c_check_header_compile "$LINENO" "/usr/include/ncurses/ncurses.h" "ac_cv_header__usr_include_ncurses_ncurses_h" "$ac_includes_default"
-if test "x$ac_cv_header__usr_include_ncurses_ncurses_h" = xyes
-then :
-  CFLAGS="-I/usr/include/ncurses $CFLAGS" use_ncurses=yes
 fi
- ;;
-esac
-fi
-
-fi
-
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $use_ncurses" >&5
+printf '%s\n' "$use_ncurses" >&6; }
+    CPPFLAGS="$angband_save_CPPFLAGS"
+    LIBS="$angband_save_LIBS"
+    test "$use_ncurses" = yes && break
+  done
   if test "$use_ncurses" = yes; then
 
 printf '%s\n' "#define USE_GCU 1" >>confdefs.h
@@ -5510,109 +5798,87 @@ printf '%s\n' "#define USE_GCU 1" >>confdefs.h
 
 printf '%s\n' "#define USE_NCURSES 1" >>confdefs.h
 
-    LIBS="-lncurses $LIBS"
+    if test -n "$angband_curses_cflags"; then
+      CPPFLAGS="$CPPFLAGS $angband_curses_cflags"
+    fi
+    LIBS="$angband_curses_libs $LIBS"
+            { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for library containing keypad" >&5
+printf %s "checking for library containing keypad... " >&6; }
+if test ${ac_cv_search_keypad+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) ac_func_search_save_LIBS=$LIBS
+cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+/* Override any GCC internal prototype to avoid an error.
+   Use char because int might match the return type of a GCC
+   builtin and then its argument prototype would still apply.
+   The 'extern "C"' is for builds by C++ compilers;
+   although this is not generally supported in C code supporting it here
+   has little cost and some practical benefit (sr 110532).  */
+#ifdef __cplusplus
+extern "C"
+#endif
+char keypad (void);
+int
+main (void)
+{
+return keypad ();
+  ;
+  return 0;
+}
+_ACEOF
+for ac_lib in '' tinfow tinfo
+do
+  if test -z "$ac_lib"; then
+    ac_res="none required"
   else
-    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for initscr in -lcurses" >&5
-printf %s "checking for initscr in -lcurses... " >&6; }
-if test ${ac_cv_lib_curses_initscr+y}
+    ac_res=-l$ac_lib
+    LIBS="-l$ac_lib  $ac_func_search_save_LIBS"
+  fi
+  if ac_fn_c_try_link "$LINENO"
 then :
-  printf %s "(cached) " >&6
-else case e in #(
-  e) ac_check_lib_save_LIBS=$LIBS
-LIBS="-lcurses  $LIBS"
-cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.
-   The 'extern "C"' is for builds by C++ compilers;
-   although this is not generally supported in C code supporting it here
-   has little cost and some practical benefit (sr 110532).  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char initscr (void);
-int
-main (void)
-{
-return initscr ();
-  ;
-  return 0;
-}
-_ACEOF
-if ac_fn_c_try_link "$LINENO"
-then :
-  ac_cv_lib_curses_initscr=yes
-else case e in #(
-  e) ac_cv_lib_curses_initscr=no ;;
-esac
+  ac_cv_search_keypad=$ac_res
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.beam \
-    conftest$ac_exeext conftest.$ac_ext
-LIBS=$ac_check_lib_save_LIBS ;;
+    conftest$ac_exeext
+  if test ${ac_cv_search_keypad+y}
+then :
+  break
+fi
+done
+if test ${ac_cv_search_keypad+y}
+then :
+
+else case e in #(
+  e) ac_cv_search_keypad=no ;;
 esac
 fi
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_curses_initscr" >&5
-printf '%s\n' "$ac_cv_lib_curses_initscr" >&6; }
-if test "x$ac_cv_lib_curses_initscr" = xyes
-then :
-
-printf '%s\n' "#define USE_GCU 1" >>confdefs.h
-
-       LIBS="-lcurses $LIBS"
-else case e in #(
-  e) { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for endwin in -lcurses" >&5
-printf %s "checking for endwin in -lcurses... " >&6; }
-if test ${ac_cv_lib_curses_endwin+y}
-then :
-  printf %s "(cached) " >&6
-else case e in #(
-  e) ac_check_lib_save_LIBS=$LIBS
-LIBS="-lcurses -ltermcap $LIBS"
-cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.
-   The 'extern "C"' is for builds by C++ compilers;
-   although this is not generally supported in C code supporting it here
-   has little cost and some practical benefit (sr 110532).  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char endwin (void);
-int
-main (void)
-{
-return endwin ();
-  ;
-  return 0;
-}
-_ACEOF
-if ac_fn_c_try_link "$LINENO"
-then :
-  ac_cv_lib_curses_endwin=yes
-else case e in #(
-  e) ac_cv_lib_curses_endwin=no ;;
+rm conftest.$ac_ext
+LIBS=$ac_func_search_save_LIBS ;;
 esac
 fi
-rm -f core conftest.err conftest.$ac_objext conftest.beam \
-    conftest$ac_exeext conftest.$ac_ext
-LIBS=$ac_check_lib_save_LIBS ;;
-esac
-fi
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_curses_endwin" >&5
-printf '%s\n' "$ac_cv_lib_curses_endwin" >&6; }
-if test "x$ac_cv_lib_curses_endwin" = xyes
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_cv_search_keypad" >&5
+printf '%s\n' "$ac_cv_search_keypad" >&6; }
+ac_res=$ac_cv_search_keypad
+if test "$ac_res" != no
 then :
+  test "$ac_res" = "none required" || LIBS="$ac_res $LIBS"
 
-printf '%s\n' "#define USE_GCU 1" >>confdefs.h
+fi
 
-          LIBS="-lcurses -ltermcap $LIBS"
-else case e in #(
-  e) { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for tgetent in -ltermcap" >&5
+  else
+    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: WARNING: no curses library with the wide-character functions
+(ncursesw) was found, so the game is built without the curses front-end.
+On Linux, install the development files of ncurses, for example the
+package libncurses-dev on Debian." >&5
+printf '%s\n' "$as_me: WARNING: no curses library with the wide-character functions
+(ncursesw) was found, so the game is built without the curses front-end.
+On Linux, install the development files of ncurses, for example the
+package libncurses-dev on Debian." >&2;}
+    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for tgetent in -ltermcap" >&5
 printf %s "checking for tgetent in -ltermcap... " >&6; }
 if test ${ac_cv_lib_termcap_tgetent+y}
 then :
@@ -5660,13 +5926,7 @@ then :
 
 printf '%s\n' "#define USE_CAP 1" >>confdefs.h
 
-             LIBS="-ltermcap $LIBS"
-fi
- ;;
-esac
-fi
- ;;
-esac
+       LIBS="-ltermcap $LIBS"
 fi
 
   fi
@@ -6841,6 +7101,35 @@ else
 fi
 
 
+ac_header= ac_cache=
+for ac_item in $ac_header_c_list
+do
+  if test $ac_cache; then
+    ac_fn_c_check_header_compile "$LINENO" $ac_header ac_cv_header_$ac_cache "$ac_includes_default"
+    if eval test \"x\$ac_cv_header_$ac_cache\" = xyes; then
+      printf '%s\n' "#define $ac_item 1" >> confdefs.h
+    fi
+    ac_header= ac_cache=
+  elif test $ac_header; then
+    ac_cache=$ac_item
+  else
+    ac_header=$ac_item
+  fi
+done
+
+
+
+
+
+
+
+
+if test $ac_cv_header_stdlib_h = yes && test $ac_cv_header_string_h = yes
+then :
+
+printf '%s\n' "#define STDC_HEADERS 1" >>confdefs.h
+
+fi
 { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for grep that handles long lines and -e" >&5
 printf %s "checking for grep that handles long lines and -e... " >&6; }
 if test ${ac_cv_path_GREP+y}
