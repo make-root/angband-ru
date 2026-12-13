@@ -4,6 +4,8 @@
 
 #include "script.h"
 
+#include "z-koi8.h"
+
 
 #ifdef USE_SCRIPT
 
@@ -781,20 +783,174 @@ bool script_do_string(cptr script)
 }
 
 
+/*
+ * Read the open file fp to the end into memory got with malloc(), and put
+ * a '\0' after the bytes.  Return the memory, and the number of bytes in
+ * *len, or NULL if reading failed or there was no memory; errno then
+ * tells why.
+ */
+static char *script_read_file(FILE *fp, size_t *len)
+{
+	size_t size = 8192;
+	size_t n = 0;
+	char *buf = malloc(size);
+	int err;
+
+	while (buf)
+	{
+		char *more;
+
+		/* As many bytes as fit, with room left for the '\0' */
+		n += fread(buf + n, 1, size - 1 - n, fp);
+
+		/* Failed */
+		if (ferror(fp)) break;
+
+		/* The whole file */
+		if (feof(fp))
+		{
+			buf[n] = '\0';
+			*len = n;
+			return (buf);
+		}
+
+		/* The buffer is full: make it twice as big */
+		more = realloc(buf, 2 * size);
+		if (!more) break;
+		buf = more;
+		size *= 2;
+	}
+
+	/* Failed: free the memory, but keep errno */
+	err = errno;
+	free(buf);
+	errno = err;
+
+	return (NULL);
+}
+
+
+/*
+ * Run the Lua script in the file filename, as lua_dofile() of Lua does,
+ * but convert its text from UTF-8 to KOI8-R first.
+ *
+ * The scripts of lib/script are UTF-8, as the other text files of the
+ * game, while the game keeps its text in KOI8-R (see "z-koi8.h"), so the
+ * strings of a script must be KOI8-R in Lua.  The file is read whole and
+ * converted with koi8_from_utf8(): a character that KOI8-R does not have
+ * becomes a similar one, bytes that are not valid UTF-8 become '?', and a
+ * byte order mark at the start is skipped.  Every character becomes one
+ * byte and the newlines stay, so the lines are those of the file.
+ *
+ * The errors are reported as lua_dofile() reported them (aux_do() and
+ * callalert() of "lua/lauxlib.c"): the chunk is named "@" and the name of
+ * the file, so a message starts with the file and the line, and the
+ * message goes to the Lua function _ALERT, which "init.lua" makes show it
+ * in the game, or else to stderr.  A file that cannot be opened or read
+ * gives the message of luaL_loadfile(), "cannot read FILE: REASON".
+ *
+ * Unlike lua_dofile(), this cannot load a precompiled chunk (the output
+ * of luac): its bytes would be converted as well.
+ *
+ * Return TRUE if the script was loaded and ran without an error.
+ */
 bool script_do_file(cptr filename)
 {
+	FILE *fp;
+	char *text = NULL;
+	size_t len = 0;
+	int err = 0;
+	int status;
+
 	if (!L) return FALSE;
 
 #ifdef RISCOS
-	{
-		char *realname = riscosify_name(filename);
-		if (!lua_dofile(L, realname)) return TRUE;
-	}
-#else /* RISCOS */
-	if (!lua_dofile(L, filename)) return TRUE;
+	/* Open the file by its RISC OS name, and name the chunk so */
+	filename = riscosify_name(filename);
 #endif /* RISCOS */
 
-	return FALSE;
+	/* The name of the chunk, as luaL_loadfile() names it */
+	lua_pushfstring(L, "@%s", filename);
+
+	/* Read the file */
+	fp = fopen(filename, "rb");
+	if (!fp)
+	{
+		err = errno;
+	}
+	else
+	{
+		text = script_read_file(fp, &len);
+		if (!text) err = errno;
+		fclose(fp);
+	}
+
+	/* The file cannot be read */
+	if (!text)
+	{
+		/* The message of luaL_loadfile() instead of the name */
+		lua_pop(L, 1);
+		lua_pushfstring(L, "cannot read %s: %s", filename, strerror(err));
+		status = LUA_ERRFILE;
+	}
+	else
+	{
+		const byte *s = (const byte *)text;
+		size_t from = 0;
+		size_t to = 0;
+
+		/* Skip a byte order mark */
+		if ((s[0] == 0xEF) && (s[1] == 0xBB) && (s[2] == 0xBF)) from = 3;
+
+		/*
+		 * Convert the text to KOI8-R in place.  koi8_from_utf8() stops at
+		 * a '\0', and Lua takes a '\0' in a string or a comment, so every
+		 * piece up to a '\0' is converted by itself and moved down after
+		 * the pieces before it, with its '\0'.  The last piece ends with
+		 * the '\0' after the text.
+		 */
+		while (from <= len)
+		{
+			size_t n = strlen(text + from);
+			size_t m = koi8_from_utf8(text + from, n + 1, text + from);
+
+			memmove(text + to, text + from, m + 1);
+			to += m + 1;
+			from += n + 1;
+		}
+
+		/* Compile the chunk; Lua keeps no pointer into the text */
+		status = luaL_loadbuffer(L, text, to - 1, lua_tostring(L, -1));
+		free(text);
+
+		/* Remove the name from under the chunk or the message */
+		lua_remove(L, -2);
+
+		/* Run the chunk */
+		if (!status) status = lua_pcall(L, 0, LUA_MULTRET, 0);
+	}
+
+	/* Report an error, as callalert() does */
+	if (status)
+	{
+		lua_getglobal(L, "_ALERT");
+
+		/* _ALERT(message) */
+		if (lua_isfunction(L, -1))
+		{
+			lua_insert(L, -2);
+			lua_call(L, 1, 0);
+		}
+
+		/* No _ALERT: print the message, and remove both */
+		else
+		{
+			fprintf(stderr, "%s\n", lua_tostring(L, -2));
+			lua_pop(L, 2);
+		}
+	}
+
+	return (status == 0) ? TRUE : FALSE;
 }
 
 

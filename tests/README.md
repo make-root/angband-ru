@@ -571,7 +571,11 @@ the C locale and cannot read its data (the first example under
 
 From task T3.1 on, the text files of `lib/` are UTF-8, and `my_fgets()`
 (`src/util.c`) converts every line to KOI8-R as it reads it, so the
-data caches of the current game still match this reference.
+data caches of the current game still match this reference.  From
+task T3.2 on, the Lua scripts of `lib/script/` are UTF-8 too:
+`script_do_file()` (`src/script.c`) reads a whole script and converts
+it to KOI8-R before Lua compiles it.  The scripts do not go into the
+data caches.
 
 | File | What it is |
 |---|---|
