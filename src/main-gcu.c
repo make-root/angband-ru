@@ -965,6 +965,15 @@ static errr Term_wipe_gcu(int x, int y, int n)
  * to curses as the wide characters of gcu_wchars[], which also turns the
  * control characters (0x00-0x1F, 0x7F), which should not be there, into
  * '?'.
+ *
+ * In the pseudo-graphics mode ("-g") the map grids of "graf-gcu.prf" are
+ * bytes with the high bit set (0xA3 for walls, 0xA5 for veins), which
+ * are also KOI8-R characters (0xA3 is the small letter io).  So only the
+ * grids with the graphics flag of the screen image (Term->scr->g, set by
+ * the map code through Term_graphics) are drawn as pictures; all other
+ * bytes are text.  Term_fresh() passes "s" as the text of the screen
+ * image at (x, y), so the flags of "s" start at Term->scr->g[y][x]
+ * (see the "graf_text" flag in "z-term.c").
  */
 static errr Term_text_gcu(int x, int y, int n, byte a, cptr s)
 {
@@ -977,6 +986,13 @@ static errr Term_text_gcu(int x, int y, int n, byte a, cptr s)
 	/* The wide characters in buf, and the column of the first one */
 	int len = 0;
 	int col = x;
+
+#ifdef USE_GRAPHICS
+	/* The graphics flags of the chars, if they are those of the screen */
+	const byte *g = NULL;
+
+	if (use_graphics && (s == Term->scr->c[y] + x)) g = Term->scr->g[y] + x;
+#endif /* USE_GRAPHICS */
 
 #ifdef A_COLOR
 	/* Set the color */
@@ -992,8 +1008,8 @@ static errr Term_text_gcu(int x, int y, int n, byte a, cptr s)
 #ifdef USE_GRAPHICS
 		int pic;
 
-		/* Special character */
-		if (use_graphics && (s[i] & 0x80))
+		/* Special character: a map grid with the high bit set */
+		if (g && g[i] && (s[i] & 0x80))
 		{
 			/* Draw the wide characters before it */
 			if (len) mvwaddnwstr(td->win, y, col, buf, len);
@@ -1080,6 +1096,11 @@ static errr term_data_init_gcu(term_data *td, int rows, int cols, int y, int x)
 	/* Erase with "white space" */
 	t->attr_blank = TERM_WHITE;
 	t->char_blank = ' ';
+
+#ifdef USE_GRAPHICS
+	/* Draw the grids with the graphics flag as pictures */
+	if (use_graphics) t->graf_text = TRUE;
+#endif /* USE_GRAPHICS */
 
 	/* Set some hooks */
 	t->init_hook = Term_init_gcu;

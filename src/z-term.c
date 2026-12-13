@@ -177,6 +177,14 @@
  * induce "messy" behavior, such as "scrolling".  This flag is used
  * for most old "dumb terminal" systems.
  *
+ * The "graf_text" flag indicates that "Term->text_hook" draws the grids
+ * with the graphics flag ("Term->scr->g", set from "Term_graphics" when
+ * the grid is queued) differently from the other grids, for example as
+ * pseudo-graphic pictures, while other bytes with the high bit set are
+ * letters.  The hook finds the flags of the chars it is given in the
+ * "Term->scr->g" row "y", starting at column "x".  With this flag, a grid
+ * whose graphics flag alone has changed is redrawn by "Term_fresh()".
+ *
  *
  * The "term" structure contains the following function "hooks":
  *
@@ -898,8 +906,14 @@ static void Term_fresh_row_text(int y, int x1, int x2)
 	byte *scr_aa = Term->scr->a[y];
 	char *scr_cc = Term->scr->c[y];
 
+	byte *old_g = Term->old->g[y];
+	byte *scr_g = Term->scr->g[y];
+
 	/* The "always_text" flag */
 	int always_text = Term->always_text;
+
+	/* The "graf_text" flag */
+	int graf_text = Term->graf_text;
 
 	/* Pending length */
 	int fn = 0;
@@ -928,8 +942,9 @@ static void Term_fresh_row_text(int y, int x1, int x2)
 		na = scr_aa[x];
 		nc = scr_cc[x];
 
-		/* Handle unchanged grids */
-		if ((na == oa) && (nc == oc))
+		/* Handle unchanged grids (and graphics flags, if they matter) */
+		if ((na == oa) && (nc == oc) &&
+		    (!graf_text || (scr_g[x] == old_g[x])))
 		{
 			/* Flush */
 			if (fn)
@@ -957,6 +972,7 @@ static void Term_fresh_row_text(int y, int x1, int x2)
 		/* Save new contents */
 		old_aa[x] = na;
 		old_cc[x] = nc;
+		old_g[x] = scr_g[x];
 
 		/* Notice new color */
 		if (fa != na)
@@ -1180,6 +1196,7 @@ errr Term_fresh(void)
 			char *cc = old->c[y];
 			byte *taa = old->ta[y];
 			char *tcc = old->tc[y];
+			byte *gg = old->g[y];
 
 			/* Wipe each column */
 			for (x = 0; x < w; x++)
@@ -1190,6 +1207,8 @@ errr Term_fresh(void)
 
 				*taa++ = na;
 				*tcc++ = nc;
+
+				*gg++ = 0;
 			}
 		}
 

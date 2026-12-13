@@ -109,6 +109,10 @@ struct term_win
  *	- Flag "never_frosh"
  *	  Never call the "TERM_XTRA_FROSH" action
  *
+ *	- Flag "graf_text"
+ *	  The "Term_text()" routine draws the grids with the graphics flag
+ *	  ("g" of the screen image) differently from the other grids
+ *
  *
  *	- Value "attr_blank"
  *	  Use this "attr" value for "blank" grids
@@ -181,6 +185,7 @@ struct term
 	bool unused_flag;
 	bool never_bored;
 	bool never_frosh;
+	bool graf_text;
 
 	byte attr_blank;
 	char char_blank;
