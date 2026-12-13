@@ -125,6 +125,35 @@ Any other escape is an error.  So Cyrillic can be sent as text (`--keys
 'Тест'`, encoded as UTF-8 or as KOI8-R by `--key-encoding`) or as bytes
 (`--keys '\xF4\xC5\xD3\xD4'`, "Тест" in KOI8-R).
 
+From task T4.3 on, the game reads the keys as characters of its locale
+(`get_wch()` in `Term_xtra_gcu_event()`, `src/main-gcu.c`) and takes
+each as the KOI8-R byte that it shows as that character.  So Russian
+text must be typed in the character set of the terminal, as a real
+keyboard would: leave `--key-encoding` at its default, the `--encoding`
+that matches `--locale`.  For example, a name typed at the prompt of
+the character creation (step 13 of `tests/birth-keys.txt`):
+
+- UTF-8 terminal (the default): `--keys 'Арагорн\r'`;
+- KOI8-R terminal: `--locale ru_RU.KOI8-R --encoding koi8-r --keys
+  'Арагорн\r'` (the same as `--keys '\xE1\xD2\xC1\xC7\xCF\xD2\xCE\r'`);
+- CP1251 on macOS: `--locale ru_RU.CP1251 --encoding cp1251 --keys
+  'Арагорн\r'`.
+
+A character that KOI8-R does not have (`€` in a UTF-8 terminal) is
+ignored, and so is a Russian letter in a locale without them, such as C.
+Escape, Enter, Ctrl keys and the escape sequences of the arrow keys
+(`\e[A`, ASCII) come as before.  Bytes that are not a character of the
+terminal (`\xC1` in a UTF-8 terminal: a KOI8-R key sent with the wrong
+`--key-encoding`) are dropped too, but on macOS curses drops with them
+the keys that follow in the same step (up to about 50 bytes), so put
+such a byte in a step of its own.  Do not send the byte 0xFF (`Ъ` in
+KOI8-R) on Linux: the game sets the quit character of the terminal to
+it (`keymap_game_prepare()` in `src/main-gcu.c`, `(char)-1` meant as
+"disabled", which it is only on macOS), so it sends SIGQUIT.  Before
+task T4.3 the game took every
+byte as a KOI8-R key, whatever the locale: a Russian letter in UTF-8
+became two wrong characters.
+
 A keys file is UTF-8 text with one step per line.  Blank lines and lines
 whose first non-blank character is `#` are skipped.  Whitespace at both
 ends of a line is ignored: write `\s` for a space there.  A `#` key at the

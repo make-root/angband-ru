@@ -125,6 +125,11 @@
 
 
 /*
+ * select() and FIONREAD (<sys/ioctl.h>, below) for the keyboard input
+ */
+#include <sys/select.h>
+
+/*
  * POSIX stuff
  */
 #ifdef USE_TPOSIX
@@ -149,16 +154,6 @@
 # include <sys/param.h>
 # include <sys/file.h>
 # include <sys/types.h>
-#endif
-
-
-/*
- * XXX XXX Hack -- POSIX uses "O_NONBLOCK" instead of "O_NDELAY"
- *
- * They should both work due to the "(i != 1)" test below.
- */
-#ifndef O_NDELAY
-# define O_NDELAY O_NONBLOCK
 #endif
 
 
@@ -554,14 +549,12 @@ const char help_gcu[] = "Curses, for terminal console, subopts -b(ig screen)";
 static void Term_init_gcu(term *t)
 {
 	term_data *td = (term_data *)(t->data);
-	
-#ifdef USE_GETCH
+
 	/*
-	 * This is necessary to keep the first call to getch()
+	 * This is necessary to keep the first call to get_wch()
 	 * from clearing the screen
 	 */
 	wrefresh(stdscr);
-#endif /* USE_GETCH */
 
 	/* Count init's, handle first */
 	if (active++ != 0) return;
@@ -624,107 +617,151 @@ static void Term_nuke_gcu(term *t)
 
 
 
-#ifdef USE_GETCH
+/*
+ * How long get_wch() waits for the rest of a character that has begun
+ * to come, in milliseconds (see gcu_get_key())
+ */
+#define GCU_CHAR_WAIT	100
+
+
+/*
+ * Wait until the terminal has sent something.  Return 1 if there are
+ * bytes to read, 0 if a signal came first (a resize of the window, the
+ * game suspended and resumed), and -1 if there is no more input: the end
+ * of the file (the terminal has hung up) or an error.
+ */
+static int gcu_wait_input(void)
+{
+	fd_set fds;
+	int n;
+
+	FD_ZERO(&fds);
+	FD_SET(0, &fds);
+
+	/* Wait */
+	if (select(1, &fds, NULL, NULL, NULL) < 0)
+	{
+		return ((errno == EINTR) ? 0 : -1);
+	}
+
+	/* Readable without bytes to read is the end of the file */
+	if (ioctl(0, FIONREAD, &n) < 0) return (-1);
+	return ((n > 0) ? 1 : -1);
+}
+
+
+/*
+ * Read a key with get_wch() of curses: return OK (a character in *c),
+ * KEY_CODE_YES (a key code of curses in *c) or ERR (no key).
+ *
+ * Keys come as wide characters of the locale: curses puts the bytes of a
+ * character together, the two bytes of a Russian letter in a UTF-8
+ * terminal, say.
+ *
+ * get_wch() never waits here as long as it takes: if it did, bytes that
+ * are not a character of the locale (a key sent in KOI8-R to a UTF-8
+ * locale, say) would stop it.  It would wait for the rest of the
+ * character, swallowing the keys that come after them (ncurses 6.0 of
+ * macOS), or give ERR at once and again and again (ncurses 6.5 of
+ * Debian), so that the old way of waiting would take the input for
+ * broken and end the game.  So, to wait, gcu_wait_input() waits for the
+ * terminal, and then get_wch() gets GCU_CHAR_WAIT milliseconds for each
+ * byte of a character.  Bytes that make no character give ERR when no
+ * more bytes come for that long; they are lost (on macOS with the keys
+ * that came right after them, typed ahead or pasted), and the wait goes
+ * on.
+ *
+ * Without waiting (block is FALSE), get_wch() gives a key that is there,
+ * or ERR.  With waiting, ERR means that the input is broken: more than
+ * ten times the terminal said that there was something to read, and
+ * there was nothing.
+ */
+static int gcu_get_key(bool block, wint_t *c)
+{
+	int i, k;
+
+	/* A key that is there already, without waiting */
+	nodelay(stdscr, TRUE);
+	i = get_wch(c);
+
+	/* Wait for a key */
+	for (k = 0; block && (i == ERR); )
+	{
+		int r = gcu_wait_input();
+
+		/* Mega-Hack -- allow graceful "suspend" */
+		if (r < 0)
+		{
+			/* Broken input */
+			if (++k > 10) break;
+		}
+
+		/* Read the key, giving its bytes a little time */
+		wtimeout(stdscr, GCU_CHAR_WAIT);
+		i = get_wch(c);
+	}
+
+	/* Wait for it next time */
+	nodelay(stdscr, FALSE);
+
+	return (i);
+}
+
 
 /*
  * Process events, with optional wait
+ *
+ * The game takes keys as KOI8-R bytes, so a character from gcu_get_key()
+ * becomes the byte that Term_text_gcu() shows as that character
+ * (koi8_from_locale_wchar() of gcu_wchars[]): ASCII and the control
+ * characters (Escape, Enter, the Ctrl keys) are themselves, and a
+ * character that the table does not have (one that KOI8-R does not have,
+ * such as the euro sign, or a Russian letter in the C locale) is dropped.
+ * So a Russian letter typed in any terminal that shows the game's text,
+ * in UTF-8, KOI8-R, CP1251 ..., gives the same byte.
+ *
+ * keypad() is off, so curses gives the bytes of the arrow and keypad
+ * keys as they come, an escape sequence of ASCII characters, and the
+ * game makes them into commands itself (the macros of pref-gcu.prf).
+ * A key code of curses (KEY_CODE_YES), such as KEY_RESIZE when the
+ * window changes size, has no KOI8-R byte, and is dropped too.
+ *
+ * Return 0 if a key was read, whether it was dropped or not, and 1 if
+ * there was none (only without waiting): TERM_XTRA_FLUSH reads keys
+ * until there is none.
  */
 static errr Term_xtra_gcu_event(int v)
 {
 	int i, k;
+	wint_t c;
 
-	/* Wait */
-	if (v)
+	/* Get a keypress, with or without waiting */
+	i = gcu_get_key(v ? TRUE : FALSE, &c);
+
+	/* None ready */
+	if (i == ERR)
 	{
-		/* Paranoia -- Wait for it */
-		nodelay(stdscr, FALSE);
-
-		/* Get a keypress */
-		i = getch();
-
-		/* Mega-Hack -- allow graceful "suspend" */
-		for (k = 0; (k < 10) && (i == ERR); k++) i = getch();
-
 		/* Broken input is special */
-		if (i == ERR) exit_game_panic();
-		if (i == EOF) exit_game_panic();
+		if (v) exit_game_panic();
+
+		return (1);
 	}
 
-	/* Do not wait */
-	else
-	{
-		/* Do not wait for it */
-		nodelay(stdscr, TRUE);
+	/* Drop the key codes of curses */
+	if (i == KEY_CODE_YES) return (0);
 
-		/* Check for keypresses */
-		i = getch();
+	/* The KOI8-R byte of the character */
+	k = koi8_from_locale_wchar(gcu_wchars, (wchar_t)c);
 
-		/* Wait for it next time */
-		nodelay(stdscr, FALSE);
+	/* Drop a character that KOI8-R does not have */
+	if (k < 0) return (0);
 
-		/* None ready */
-		if (i == ERR) return (1);
-		if (i == EOF) return (1);
-	}
-
-	/* Enqueue the keypress */
-	Term_keypress(i);
+	/* Enqueue the keypress (Term_keypress() refuses '\0') */
+	Term_keypress(k);
 
 	/* Success */
 	return (0);
 }
-
-#else	/* USE_GETCH */
-
-/*
- * Process events (with optional wait)
- */
-static errr Term_xtra_gcu_event(int v)
-{
-	int i, k;
-
-	char buf[2];
-
-	/* Wait */
-	if (v)
-	{
-		/* Wait for one byte */
-		i = read(0, buf, 1);
-
-		/* Hack -- Handle bizarre "errors" */
-		if ((i <= 0) && (errno != EINTR)) exit_game_panic();
-	}
-
-	/* Do not wait */
-	else
-	{
-		/* Get the current flags for stdin */
-		k = fcntl(0, F_GETFL, 0);
-
-		/* Oops */
-		if (k < 0) return (1);
-
-		/* Tell stdin not to block */
-		if (fcntl(0, F_SETFL, k | O_NDELAY) < 0) return (1);
-
-		/* Read one byte, if possible */
-		i = read(0, buf, 1);
-
-		/* Replace the flags for stdin */
-		if (fcntl(0, F_SETFL, k)) return (1);
-	}
-
-	/* Ignore "invalid" keys */
-	if ((i != 1) || (!buf[0])) return (1);
-
-	/* Enqueue the keypress */
-	Term_keypress(buf[0]);
-
-	/* Success */
-	return (0);
-}
-
-#endif	/* USE_GETCH */
 
 /*
  * React to changes
@@ -1182,12 +1219,8 @@ errr init_gcu(int argc, char **argv)
 
 	/*** Low level preparation ***/
 
-#ifdef USE_GETCH
-
 	/* Paranoia -- Assume no waiting */
 	nodelay(stdscr, FALSE);
-
-#endif
 
 	/* Prepare */
 	cbreak();

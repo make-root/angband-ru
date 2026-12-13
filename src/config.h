@@ -57,14 +57,11 @@
 
 
 /*
- * OPTION: Use "blocking getch() calls" in "main-gcu.c".
- * Hack -- Note that this option will NOT work on many BSD machines
- * Currently used whenever available, if you get a warning about
- * "nodelay()" undefined, then make sure to undefine this.
+ * The option USE_GETCH ("blocking getch() calls" in "main-gcu.c", for
+ * SYS_V and AMIGA) is gone.  Without it "main-gcu.c" read the keys byte
+ * by byte with read(), which cannot put together the bytes of a UTF-8
+ * character; now it always reads them with get_wch() of curses.
  */
-#if defined(SYS_V) || defined(AMIGA)
-# define USE_GETCH
-#endif
 
 
 /*
