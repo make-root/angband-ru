@@ -47,6 +47,11 @@
 	  /usr/local, удаляет ее скрипт
 	  /usr/local/share/angband-ru/uninstall.sh. Собирается скриптом
 	  packaging/macos/build-pkg.sh (подробнее - в readme.txt)
+	- Пакеты для Ubuntu 22.04 и новее (amd64 и arm64):
+	  angband-ru_3.0.5r-utf8-1_<архитектура>.deb ставят игру в
+	  /usr/games/angband-ru и /usr/share/games/angband-ru, удаляются
+	  командой apt remove angband-ru. Собираются скриптом
+	  packaging/ubuntu/build-deb.sh (подробнее - в readme.txt)
 	- Добавлены автоматические тесты (каталог tests/)
 	- Команда версии (V) и дамп персонажа показывают 3.0.5r-utf8
 

@@ -1,0 +1,9 @@
+angband-ru (3.0.5r-utf8-1) jammy; urgency=medium
+
+  * First package, for Ubuntu 22.04 and newer, amd64 and arm64.
+  * Angband 3.0.5r (the Russian translation of Angband 3.0.5) converted
+    from KOI8-R to UTF-8; installed as /usr/games/angband-ru, without
+    setgid: the files that the game writes are kept in the user
+    directory ~/.angband/Angband-ru.
+
+ -- angband-ru packagers <angband-ru@example.invalid>  Mon, 14 Dec 2026 12:00:00 -0700

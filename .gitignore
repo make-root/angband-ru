@@ -42,5 +42,6 @@ Makefile
 # macOS Finder metadata.
 .DS_Store
 
-# Installer packages made by packaging/macos/build-pkg.sh.
+# Installer packages made by packaging/macos/build-pkg.sh and
+# packaging/ubuntu/build-deb.sh.
 /dist/

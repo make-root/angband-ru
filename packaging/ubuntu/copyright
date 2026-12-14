@@ -1,0 +1,20 @@
+angband-ru: Angband 3.0.5r-utf8, the Russian translation 3.0.5r of
+Angband 3.0.5, converted from KOI8-R to UTF-8.
+
+Angband:
+  Copyright (c) 1985 Robert Alan Koeneke (Moria)
+  Copyright (c) 1989 James E. Wilson (Umoria)
+  Copyright (c) 1997 Ben Harrison, James E. Wilson, Robert A. Koeneke
+  Angband 2.9.0 - 3.0.x: Robert Ruehlmann, and many other developers
+  (see AUTHORS.eng and THANKS.eng in the source)
+The Russian translation 3.0.4r - 3.0.5r: Alexander Ulyanov
+The game includes Lua 5.0.1, Copyright (C) 1994-2003 Tecgraf, PUC-Rio
+(the MIT license), and tolua by Waldemar Celes, TeCGraf/PUC-Rio (free
+software: it may be redistributed and modified).
+
+The license of the game is the Moria/Angband license, which allows
+copying and distribution only for educational, research and not for
+profit purposes.  Its text, the file COPYING.eng of the source, follows.
+On Debian and Ubuntu systems, the text of the GNU General Public License
+that it mentions is in /usr/share/common-licenses/GPL.
+

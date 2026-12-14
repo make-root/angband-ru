@@ -1,0 +1,22 @@
+Source: angband-ru
+Section: games
+Priority: optional
+Maintainer: angband-ru packagers <angband-ru@example.invalid>
+Build-Depends: gcc, libc6-dev, libncurses-dev, make
+Standards-Version: 4.6.0
+Rules-Requires-Root: no
+
+Package: angband-ru
+Architecture: any
+Depends: ${shlibs:Depends}
+Description: Russian translation of the roguelike game Angband 3.0.5
+ Angband is a single-player dungeon exploration game for the terminal,
+ inspired by the works of J. R. R. Tolkien: the player goes down into
+ the pits of Angband, the fortress of Morgoth, to defeat him.
+ .
+ This is the Russian translation 3.0.5r of Angband 3.0.5, converted from
+ KOI8-R to UTF-8 (version 3.0.5r-utf8). The game runs in a terminal
+ (curses) in a UTF-8 or KOI8-R locale. The command is angband-ru. The
+ game only reads its installed files; every user keeps the savefiles,
+ high scores and settings in ~/.angband/Angband-ru. It does not conflict
+ with the angband package.

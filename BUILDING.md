@@ -15,6 +15,7 @@ Contents:
 - Running the game
 - Installing the game
 - The macOS package
+- The Ubuntu packages
 - Compiler options
 - Text in the C sources
 - Unsupported ports
@@ -332,6 +333,143 @@ directory (the data caches the same as `tests/ref-raw/`), the installed
 files must not change, and `~/.angband/Angband-ru` must not be created.
 Then `uninstall.sh` removes the files.  It takes about a minute.  The
 package of `/usr/local` gets only the checks of the files.
+
+
+## The Ubuntu packages
+
+`packaging/ubuntu/build-deb.sh` makes the `.deb` packages for Ubuntu
+22.04 and newer, for arm64 and amd64, from the top of the git
+repository (built or not), on any machine where Docker runs (on macOS
+Colima is enough):
+
+```
+packaging/ubuntu/build-deb.sh
+```
+
+It writes `dist/angband-ru_3.0.5r-utf8-1_arm64.deb` and
+`dist/angband-ru_3.0.5r-utf8-1_amd64.deb` (git ignores `dist/`).  A
+package installs:
+
+| File | What |
+|---|---|
+| `/usr/games/angband-ru` | the program |
+| `/usr/share/games/angband-ru/lib/` | the lib folder, as `make install` puts it |
+| `/usr/share/doc/angband-ru/copyright` | the head of `packaging/ubuntu/copyright`, then `COPYING.eng` |
+| `/usr/share/doc/angband-ru/changelog.Debian.gz` | `packaging/ubuntu/changelog` |
+| `/usr/share/doc/angband-ru/changelog.gz`, `readme.txt.gz` | `history.txt` and `readme.txt` |
+
+These are the places of the Debian policy for games.  The documents
+are compressed, as the policy says (`zless` shows them).  Nothing is
+setuid or setgid, and the package has no maintainer scripts: the game
+writes only into the user directory, `~/.angband/Angband-ru` (see
+"Installing the game").  The names `angband-ru` keep it apart from
+the `angband` package of Ubuntu, so both can be installed.
+
+- **The build environment.**  `packaging/ubuntu/Dockerfile` is Ubuntu
+  22.04, the oldest release of the packages, with GCC 11, ncurses,
+  `dpkg-dev` and `lintian`.  The script builds it as the image
+  `angband-ru-deb:ARCH` (the first time it downloads Ubuntu packages,
+  which takes minutes; about 550 MB for each architecture), and runs
+  the build in a container of it.  A package built on 22.04 asks for the libraries of 22.04 or
+  newer, so it installs on the later releases too.
+- **amd64 on Apple silicon** runs through the qemu emulation that Colima
+  registers for `linux/amd64` containers (`binfmt_misc`).  The build is
+  then several times slower, but it uses the compiler, libraries and
+  package tools of a real amd64 Ubuntu, and the build runs programs
+  that it has just compiled (`src/lua/tolua` makes the Lua bindings),
+  which a cross compiler could not.  On an amd64 machine arm64 is the
+  emulated one.  The emulation is not perfect: the qemu 7.0 of Colima
+  now and then crashes the compiler (a segmentation fault of `cc1`, or
+  `configure` finding that GCC "cannot compile and link"; two of four
+  amd64 builds once).  So the script runs `configure` and `make` up to
+  three times, the second and third time without `-j`, and says so; a
+  real error fails every time.
+- **The image of an architecture.**  `ubuntu:22.04` is a multi-platform
+  image, and the legacy builder of `docker build` (Docker without
+  buildx, as with Colima) runs its `RUN` steps in the platform of the
+  machine even with `--platform`.  So the script gives the Dockerfile
+  the image of the architecture by its own digest
+  (`ubuntu@sha256:...`, from `docker image inspect --platform`), and
+  checks the architecture of the image it gets.  This needs the
+  containerd image store, the default of Docker 29.  `docker pull` is
+  not used: it fails where `~/.docker/config.json` names the credential
+  helper of Docker Desktop and that is not installed (as on a Mac where
+  Colima replaced Docker Desktop); a `docker build` of `FROM
+  ubuntu:22.04` downloads the image instead.
+- **The build.**  The container gets the files of a git revision
+  (`HEAD`, or `--rev REV`, by `git archive`) and the script on its
+  standard input, and gives the package and the logs back on its
+  standard output, so the repository is not mounted; changes that are
+  not committed are not in the package.  It runs `./configure
+  --enable-user-dirs --prefix=/usr --bindir=/usr/games
+  --with-libpath=/usr/share/games/angband-ru/lib` with the flags of
+  `dpkg-buildflags` (the defaults of Ubuntu packages, with
+  `hardening=+all`: `-O2 -flto`, `_FORTIFY_SOURCE=2`, the stack
+  protector, `-z relro -z now`), `make` and `make install DESTDIR=`, and
+  strips the program as `dh_strip` does.  With these flags GCC gives 13
+  warnings: the 9 of every build and 4 more of `_FORTIFY_SOURCE` (two
+  unused results of `wctomb()` in `src/z-koi8.c`, one of `write()` in
+  `src/main-gcu.c`, and a `sprintf()` in the debug commands of
+  `src/wizard2.c`).
+- **The control file.**  `packaging/ubuntu/control` has the fields of
+  the package, as in a Debian source package, and
+  `packaging/ubuntu/changelog` the version (`3.0.5r-utf8-1`: the
+  version of the game, `VERSION_LABEL` in `src/defines.h`, and the
+  revision of the package; the script stops if they differ).
+  `dpkg-shlibdeps` finds the dependencies of the program, `libc6 (>=
+  2.34), libncursesw6 (>= 6), libtinfo6 (>= 6)`, and `dpkg-gencontrol`
+  writes `DEBIAN/control` with them; `dpkg-deb --root-owner-group -Zxz`
+  builds the package, every file owned by root.  The Maintainer is a
+  placeholder address (`example.invalid`); put yours in both files
+  before you hand the packages on.
+- **lintian** checks each package in the container (lintian 2.114 of
+  22.04), and the build fails if it finds an error.  It leaves two
+  warnings: `initial-upload-closes-no-bugs` (the changelog closes no
+  Debian bug, as the package is not in Debian) and `no-manual-page`
+  (the game has no manual page; `angband-ru -h` lists the options), and
+  the notes `package-contains-documentation-outside-usr-share-doc`
+  (the help and data files of the game in its lib folder) and, for
+  arm64 only, `spelling-error-in-binary` (`BIZZARE`, a name in the code
+  of the original game).
+- **Options.**  `--arch ARCH` builds only `arm64` or `amd64`; `--rev
+  REV` another git revision; `--outdir DIR` writes the packages into
+  `DIR` instead of `dist/`; `--keep DIR` keeps the logs (the build log
+  and the output of lintian for each architecture); `--help` lists
+  them.  The build takes under a minute natively and about four
+  minutes under emulation, plus the images the first time (some ten
+  minutes natively, twenty under emulation).
+
+`packaging/ubuntu/test-deb.sh` checks the packages in clean Ubuntu
+containers, `ubuntu:22.04` and `ubuntu:24.04` (or the releases of
+`--release`), of the architecture of each package:
+
+```
+packaging/ubuntu/test-deb.sh dist/angband-ru_3.0.5r-utf8-1_*.deb
+```
+
+For each package and release it checks the fields and the files of the
+package (`dpkg-deb -I`, `-c`: owners, modes, paths, the lib folder the
+same as `lib/` of the tree, the documents), installs it with `apt-get
+install ./PACKAGE` (which also installs the libraries it depends on:
+the images have them all, so the script removes `libncursesw6`, and
+`procps` that needs it, first),
+checks it with `dpkg --verify` and `ldd`, and plays it as an ordinary
+user through `tests/ptyrun.py`: in a KOI8-R terminal with `-du=`, and
+in a UTF-8 terminal with the default user directory
+`~/.angband/Angband-ru`, a new character (`tests/birth-keys.txt`),
+saved, loaded again and saved.  The savefile, the high scores and the
+data caches (the same as `tests/ref-raw/`) must be in the user
+directory, and no other file of the container may change.  Then
+`apt-get remove angband-ru` must remove every file of the package and
+leave the user directory.  The containers need the network (for
+`apt-get`); `docker run --platform` takes the image of the
+architecture of the package from `ubuntu:REL` (downloaded the first
+time by a `docker build`, as above).  The Docker images of Ubuntu are
+minimized: dpkg leaves out the files of `/usr/share/doc`
+(`/etc/dpkg/dpkg.cfg.d/excludes`), so the script removes that rule
+first.  A package of a foreign architecture runs through emulation
+with `ptyrun.py --delay 2`.  The four tests take ten minutes or more,
+most of it `apt-get` (python3 and the locales for the games).
 
 
 ## Compiler options
