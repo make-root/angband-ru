@@ -1,0 +1,51 @@
+# Keys for tests/ptyrun.py: create a new character, dump the character
+# sheet to the file "дамп.txt" and an HTML screenshot to "снимок.html",
+# save the game and quit.  The file names are typed in the character set
+# of the terminal; the game must write them in UTF-8 (task T5.4).
+#
+# Used by tests/run-all.sh, check "filenames": game arguments -mgcu -n
+# -uАрагорн (the -u argument in the character set of the terminal too),
+# in a UTF-8 and in a KOI8-R terminal.  -uАрагорн gives the savefile
+# lib/save/<uid>.Арагорн.  Steps 1-14 are those of tests/birth-keys.txt
+# (see the comments there), but the name typed at step 13 is the default,
+# the -u name.
+
+# 1-2. Splash screen; "Сохраненная игра не существует. -далее-".
+\p{3}\s
+\e
+# 3-5. Sex, race, class: female, human, mage.
+a
+a
+b
+# 6-11. No minimum for the six stats of the autoroller.
+\r
+\r
+\r
+\r
+\r
+\r
+# 12. Accept the roll.
+\p{1}\r
+# 13. The name: Enter takes the default, the -u name "Арагорн".
+\r
+# 14. Accept the character.
+\r
+
+# The character sheet (C); f asks for the file name with "Арагорн.txt"
+# as the default; the first letter typed replaces it.  2 s more: the game
+# builds the town first.
+\p{2}C
+f
+\p{1}дамп.txt\r
+# "Информация о герое выведена в файл. -далее-": Escape; Escape again
+# leaves the sheet.
+\e
+\e
+
+# HTML screenshot ()): the name typed over the default "dump.html".
+)
+\p{1}снимок.html\r
+
+# Save and quit (Ctrl-X); Escape at "Нажмите Return (или Escape).".
+\p{2}^x
+\p{2}\e

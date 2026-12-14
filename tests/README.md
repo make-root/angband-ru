@@ -13,12 +13,17 @@ on macOS and Linux.
 | `tests/birth-keys.txt` | keys for `ptyrun.py` that create a character, save the game and quit |
 | `tests/ref-raw/`, `tests/ref-save/` | reference data from the unmodified game, with two typos of `lib/edit` fixed in task T6.2b (see "Reference data") |
 | `tests/linux/run.sh` | builds the game in a Linux container and runs tests there (see "Linux container") |
+| `tests/run-all.sh` | runs all the checks below, on the host and in the Linux container, and prints a summary |
+| `tests/keys/` | keys and a pref file for the scenarios of `run-all.sh` |
 
 Always run the game through `ptyrun.py`.  Started directly in the working
 tree, the game writes into `lib/` (`data/*.raw`, `apex/scores.raw`,
 `save/`) and into the real `~/.angband/Angband`.
 
 Build the game before using `ptyrun.py`: it runs `src/angband`.
+
+To run everything at once: `tests/run-all.sh` (see "tests/run-all.sh"
+below).
 
 
 ## tests/ptyrun.py
@@ -586,6 +591,93 @@ iconv only about the 256 characters that KOI8-R has, in both
 directions.  For all other code points it checks that `ucs_to_koi8()`
 gives -1: KOI8-R has a character only if it is in the table, and the
 table is checked against iconv.  Found in task T2.1.
+
+
+## tests/run-all.sh
+
+```
+tests/run-all.sh [--build] [--quick] [--no-linux] [--asm] [--only LIST]
+                 [--keep DIR]
+```
+
+Runs all the checks below, one after the other, and prints a summary:
+`ok`, `FAIL` or `skipped` (with the reason) and the time of each check.
+The game must be built in the tree first (`CC=gcc-16 ./configure &&
+make` on macOS, `./configure && make` on Linux, see `BUILDING.md`), or
+give `--build`, which runs `./configure` (on macOS with `CC=gcc-16`,
+unless `CC` is set) if the tree is not configured, and then `make`.
+
+| Check | What it checks |
+|---|---|
+| `source-chars` | `src/*.c` and `src/*.h` are UTF-8 and have only characters of KOI8-R (the Python check of `ENCODING.md`) |
+| `roundtrip` | the text files of `lib/` (all but the fonts and the directories that the game writes: `apex`, `bone`, `data`, `save`, `user`) and `readme.txt`, `history.txt`: UTF-8 -> KOI8-R -> UTF-8 gives the same bytes, so the game reads them without loss; the English documents (`*.eng`, `*.md`, `tests/README.md`) are UTF-8 |
+| `recode-history` | the commits that converted files to UTF-8 (`4d067c3` the C sources, `0d1ff21` the documents, `07e9227` and `36f8baf` `lib/`) changed only the character set: the old file (KOI8-R, or Latin-1 for `THANKS.eng` and `changes.eng`) converted to UTF-8 is the new one, and back (item 2 of the checks of the plan); skipped without the git history |
+| `unit` | `tests/unit/run.sh` |
+| `birth` | `tests/birth-keys.txt` (`-mgcu -n -uTest`) in a UTF-8 terminal with `--strict` and in a KOI8-R terminal: the splash screen (`Провалы Ангбэнда`, `3.0.5r-utf8`), the walls of the town, `Сохранение... сделано.` |
+| `raw` | `tests/compare-raw.sh` on the data caches of both runs of `birth` |
+| `savefile` | `tests/ref-save/501.Test` loads in both terminals (the keys of "The savefile"): the name prompt, `Имя    Test`, `Класс  Маг`, the walls |
+| `graphics` | `-g` and the name `Пётр Ёжиков` typed in (`tests/keys/birth-yo.keys`), in both terminals: the name, the walls `▒` (line drawing characters of the terminal) |
+| `output-files` | on the reference savefile, `tests/keys/output-files.keys` with `tests/keys/output-files.prf` as `lib/user/Test.prf`: the character dump `Test.txt` (with the description of an artifact), the HTML screenshot `dump.html` (`charset=utf-8`), the eight dumps of settings into `Test.prf` (every block once, the lines of the player kept, the keymap of `ш` works) and the four spoiler files: all UTF-8 with Russian text, and byte for byte the same in both terminals |
+| `filenames` | `-uАрагорн` (in the character set of the terminal) and the file names `дамп.txt` and `снимок.html` typed in (`tests/keys/birth-aragorn.keys`): `lib/save/<uid>.Арагорн` and the files have UTF-8 names and contents; then the savefile loads with `lib/user/Арагорн.prf`, whose keymap works and whose last line is an error: `Не удалось понять 'Z:плохая строка'`, and loaded again with `=` `L`, `Не удалось загрузить 'Арагорн.prf'!` (`tests/keys/load-aragorn.keys`) |
+| `stderr` | the game on an empty `lib/` quits with `Не удалось открыть файл './lib/file/news.txt'` in the character set of the locale: UTF-8 (`--strict`), KOI8-R, and `?` for the letters in the C locale (`--encoding ascii --strict`) |
+| `asm` | only with `--asm`: `tests/compare-asm.sh` of commit `4d067c3` against `3ed5ef4`, in a clone in the work directory (see below) |
+| `linux` | `tests/linux/run.sh` with the command `tests/run-all.sh --no-linux` (and `--quick`, `--only` as given): the build and all the checks above in the container; its summary is shown under this line |
+
+- Every game runs through `tests/ptyrun.py`, on a copy of `lib/` and with
+  `-du=` there, and all files go into a work directory: a temporary one
+  in `$TMPDIR` (default `/tmp`), removed at the end, or `--keep DIR`
+  (DIR must not exist), which keeps the logs (`<check>.log`), the
+  reports and screens of the games and the lib copies (`<check>/`).
+  `TMPDIR` is set to the work directory for the tools (`ptyrun.py`, the
+  unit tests, `compare-asm.sh`), and the game runs only on the copies,
+  so the tree and the real `~/.angband/Angband` stay as they were.
+- The checks in a pseudo-terminal run the game in a UTF-8 and in a
+  KOI8-R terminal at the same time (two games, which mostly wait for
+  keys).  In the KOI8-R locale of macOS the walls are `#` (see "The
+  locale"), elsewhere `▒`.  The checks are skipped if the system has no
+  locale `ru_RU.UTF-8` or `ru_RU.KOI8-R`.
+- `linux` is skipped, with the reason, if `docker` is not found, if
+  Docker does not run (on macOS: `colima start`), or if the container
+  cannot see the repository: Colima shares only the home directory, so
+  a clone in `/tmp` runs everything but this check.  `--no-linux` skips
+  it too.
+- The assembly code: `tests/compare-asm.sh` compares the working tree
+  with a revision, and since task T2.1 the tree has more and other
+  sources than the KOI8-R commit `3ed5ef4`, so the check makes sense
+  only for commit `4d067c3` of task T1.2.  `--asm` makes a clone of the
+  repository in the work directory, puts the files of `4d067c3` there
+  with `git archive` (all with the time of the commit, so make does not
+  remake the autotools files) and runs the `tests/compare-asm.sh` of that
+  commit against `3ed5ef4`.  Its result cannot change with later
+  commits, so it is not run by default.
+- `--quick` leaves out `graphics`, `output-files` and `filenames` (here
+  and in the container).  `--only LIST` runs only the named checks
+  (`raw` needs `birth`).
+- If a check fails, the end of its log is printed at once.
+
+| Exit status | Meaning |
+|---|---|
+| 0 | every check is `ok` or `skipped` |
+| 1 | some check failed |
+| 2 | usage error, the game is not built (without `--build`), or the run was interrupted |
+
+A full run takes about 6.5 minutes on macOS (Apple silicon): 3 on the
+host (the longest checks are `output-files`, 70 s, and `filenames`, 60
+s) and 3 in the container (with the build there); `--no-linux` about
+3 minutes, `--quick` 1.5 minutes with the container and 40 seconds
+without.
+
+### tests/keys/
+
+The keys of the scenarios, in the format of `ptyrun.py` (see "Keys"),
+each with comments on every step:
+
+| File | Scenario |
+|---|---|
+| `birth-yo.keys` | `tests/birth-keys.txt` with the name `Пётр Ёжиков` typed in |
+| `output-files.keys`, `output-files.prf` | the files that the game writes for the player, on the reference savefile; the pref file of the player before the run |
+| `birth-aragorn.keys` | a new character, the dump to `дамп.txt`, the screenshot to `снимок.html` |
+| `load-aragorn.keys` | the savefile of `-uАрагорн` with `Арагорн.prf` |
 
 
 ## Sanitizers

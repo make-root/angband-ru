@@ -246,7 +246,21 @@ texts are not always the same.  Change the scripts, not these files.
 ## Tests
 
 The test tools are in `tests/`, and `tests/README.md` describes them.
-From the top of a built tree:
+All the checks at once, from the top of a built tree:
+
+```
+tests/run-all.sh
+```
+
+It checks the characters of the sources and of the text files, runs
+the unit tests, plays scenarios in a pseudo-terminal in UTF-8 and
+KOI8-R (the smoke test below among them) and checks the files that the
+game writes, then does the same in the Linux container (skipped if
+Docker does not run; `--no-linux` skips it), and prints a summary.
+`--build` builds the game first, `--quick` leaves out the long
+scenarios; see "tests/run-all.sh" in `tests/README.md`.
+
+The parts, from the top of a built tree:
 
 ```
 tests/unit/run.sh

@@ -1,0 +1,126 @@
+# Keys for tests/ptyrun.py: make the game write every kind of text file
+# that it writes for the player, on the reference savefile
+# (tests/ref-save/501.Test): the character dump, an HTML screenshot, the
+# dumps of the settings into the pref file and the four spoiler files
+# (tasks T5.1, T5.2, T5.3).
+#
+# Used by tests/run-all.sh, check "output-files": game arguments -mgcu
+# -uTest, in a UTF-8 and in a KOI8-R terminal, on a copy of lib/ with the
+# savefile as lib/save/<uid>.Test and tests/keys/output-files.prf as the
+# pref file of the player, lib/user/Test.prf.  That file turns on the
+# option auto_more, so messages do not wait for a key (no -далее-), and
+# maps the key "щ" to C.  The game writes the files into its user
+# directory, lib/user of the copy (ptyrun.py passes -du=).  They must be
+# UTF-8 and the same in both terminals.
+#
+# The steps follow the scripts of tasks T5.1-T5.3.  The pauses \p{N}
+# come before prompts for a file name, which throw away keys typed ahead
+# (flush()), and before slow actions.  The run takes about 70 seconds.
+
+# Splash screen: any key; the savefile loads, then Test.prf.
+\p{3}\s
+
+# Ctrl-A, the debug commands.  The first time they ask whether to use
+# them: y.  p: phase door, off the stairs where the game starts, so that
+# an object can be put on the floor.
+^a
+y
+p
+
+# Count 1 (0, 1), then debug C: create the artifact number 1, the Phial
+# of Galadriel ("Фиал Галадриэли"), on the floor.  Debug i, then "-" for
+# the floor: identify it.  ",": pick it up, y at the question.  Its
+# description goes into the dump through text_out_to_file().
+0
+1
+^a
+C
+^a
+i
+-
+,
+y
+
+# The character sheet (C); f: dump it to a file, Enter takes the name it
+# offers (Test.txt); Escape leaves the sheet.
+C
+f
+\p{1}\r
+\e
+
+# HTML screenshot ()); Enter takes the name it offers (dump.html).
+)
+\p{1}\r
+
+# Options (=); A: dump the options to the pref file, Enter takes the name
+# it offers (Test.prf); Escape: leave.
+=
+A
+\p{1}\r
+\e
+
+# Macros (@); 8: create a keymap: the key is the Russian letter "ш" (in
+# the character set of the terminal), the action "i" (the inventory).
+# 6: dump the keymaps; 2: dump the macros (Enter: Test.prf); Escape.
+@
+8
+ш
+i\r
+6
+\p{1}\r
+2
+\p{1}\r
+\e
+
+# Visuals (%): 2-5 dump the monster, object, feature and flavor
+# attr/chars (Enter: Test.prf each time); Escape.
+%
+2
+\p{1}\r
+3
+\p{1}\r
+4
+\p{1}\r
+5
+\p{1}\r
+\e
+
+# Colors (&).  The curses port has no color table (all zero), and the
+# dump skips zero entries, so first 3 (modify colors): color 0 K+1 R+1,
+# n: color 1 G+1, n: color 2 B+1, 13 times n: color 15 K+1, 16 times N:
+# color 255 (no name) K+1; Escape.  Then 2: dump the colors; Escape.
+&
+3
+krngnbnnnnnnnnnnnnnk
+NNNNNNNNNNNNNNNNk
+\e
+2
+\p{1}\r
+\e
+
+# Options: L loads Test.prf again (Enter takes the offered name).
+=
+L
+\p{1}\r
+\e
+
+# "ш": the new keymap opens the inventory; "щ": the keymap of the player
+# in Test.prf opens the character sheet.  Escape after each.
+ш
+\e
+щ
+\e
+
+# Ctrl-A, then ": the spoiler menu; 1 objects, 2 artifacts, 3 monsters
+# (brief), 4 monsters (full), each written with a fixed name; Escape.
+^a
+"
+\p{2}1
+\p{2}2
+\p{2}3
+\p{3}4
+\p{2}\e
+
+# Save and quit (Ctrl-X), Escape at "Нажмите Return (или Escape).".
+^x
+\p{2}\e

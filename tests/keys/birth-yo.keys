@@ -1,0 +1,67 @@
+# Keys for tests/ptyrun.py: create a new character named "Пётр Ёжиков"
+# (typed at the name prompt, in the character set of the terminal), save
+# the game and quit.  The steps are those of tests/birth-keys.txt (see
+# the comments there), with another name at step 13.
+#
+# Used by tests/run-all.sh, check "graphics": game arguments -mgcu -g -n
+# -uTest, in a UTF-8 and in a KOI8-R terminal.  With -g the walls are
+# drawn with the line drawing characters of the terminal (ACS), and the
+# name has ё and Ё, the only letters of KOI8-R in the range 0xA0-0xBF of
+# the walls and frames: they must stay letters (task T4.4).
+
+# 1. Splash screen (lib/file/news.txt) with "[Нажмите любую клавишу]":
+#    any key.  3 s more: before it the game parses lib/edit/*.txt and
+#    writes lib/data/*.raw.
+\p{3}\s
+
+# 2. "Сохраненная игра не существует. -далее-" (no savefile yet): any key
+#    closes it (option quick_messages).  Escape, because it is harmless
+#    if the prompt is not there (see -n above).
+\e
+
+# 3. Sex menu: a) Женский (female).
+a
+
+# 4. Race menu: a) Человек (human).
+a
+
+# 5. Class menu: b) Маг (mage).  A mage starts with a spell book.
+b
+
+# 6-11. The autoroller (option birth_auto_roller, on by default) asks
+#    for the minimum of each stat; Enter leaves it empty: no minimum.
+# 6. СИЛ (strength).
+\r
+# 7. ИНТ (intelligence).
+\r
+# 8. МУД (wisdom).
+\r
+# 9. ЛОВ (dexterity).
+\r
+# 10. ТЕЛ (constitution).
+\r
+# 11. ОБА (charisma).
+\r
+
+# 12. The first roll meets the empty minimums; the character sheet asks
+#    "['r' - другой, 'Enter' - принять]": Enter accepts the roll.
+#    1 s more: the autoroller calls flush() before this prompt.
+\p{1}\r
+
+# 13. "Введите имя для вашего героя:" with the -u name as the default.
+#    The first letter typed replaces the default; Enter accepts.
+Пётр Ёжиков\r
+
+# 14. "['Q' для выхода, 'S' сначала, любую другую для продолжения]":
+#    any other key (Enter) accepts the character.
+\r
+
+# 15. The game stocks the shops, builds the town and waits for a command,
+#    with "Вы можете выучить 1 заклинание." on the top line.
+#    Ctrl-X: save the game and quit.  2 s more for the town.
+\p{2}^x
+
+# 16. "Сохранение... сделано." and "Нажмите Return (или Escape).":
+#    Escape quits without the score list.  2 s more: close_game() in
+#    src/files.c calls flush() before this prompt.
+\p{2}\e

@@ -1,0 +1,14 @@
+# Test.prf of the player before the run of tests/keys/output-files.keys
+# (copied into lib/user of the copy by tests/run-all.sh): lines outside
+# the dump blocks, which the dumps of the game must keep as they are.
+# Мои настройки для героя Test: ёжик, Ёлка, Ъъ и стена ▒
+
+# Messages do not wait for a key (no -далее-), so that the keys of the
+# run do not depend on the length of the messages.
+Y:auto_more
+
+# Строка игрока: клавиша "щ" показывает экран героя
+A:C
+C:0:щ
+
+# Последняя строка игрока - в конце файла

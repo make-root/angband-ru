@@ -1,0 +1,40 @@
+# Keys for tests/ptyrun.py: load the savefile of -uАрагорн that
+# tests/keys/birth-aragorn.keys made, with the pref file of the player,
+# lib/user/Арагорн.prf, which tests/run-all.sh writes: it maps the key K
+# to C (the character sheet) and ends with a line that the game does not
+# understand, so the game names the file in its error messages (task
+# T5.4).
+#
+# Used by tests/run-all.sh, check "filenames": game arguments -mgcu
+# -uАрагорн, in a UTF-8 and in a KOI8-R terminal.
+
+# Splash screen: any key; the savefile loads, then Арагорн.prf with its
+# error messages "Ошибка 1 в строке 2 в файле '<path>/Арагорн.prf'." and
+# "Не удалось понять 'Z:плохая строка'".  The Escapes close the -далее-
+# prompts of the messages.
+\p{3}\s
+\p{1}\e
+\p{1}\e
+\p{1}\e
+\p{1}\e
+# Options (=); L: load a pref file, Enter takes the name it offers,
+# "Арагорн.prf".  The same two messages, then "Не удалось загрузить
+# 'Арагорн.prf'!", with the name only: the message at start-up names
+# the file too, but with the whole path, which the message line may
+# break anywhere.  Escapes: the three -далее- prompts, then leave the
+# menu.
+=
+L
+\p{1}\r
+\p{1}\e
+\p{1}\e
+\p{1}\e
+\p{1}\e
+\p{1}\e
+# K: the character sheet, through the keymap of Арагорн.prf.  Escape.
+\p{1}K
+\p{1}\e
+\p{1}\e
+# Save and quit (Ctrl-X); Escape at "Нажмите Return (или Escape).".
+\p{2}^x
+\p{2}\e
