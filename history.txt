@@ -52,6 +52,14 @@
 	  /usr/games/angband-ru и /usr/share/games/angband-ru, удаляются
 	  командой apt remove angband-ru. Собираются скриптом
 	  packaging/ubuntu/build-deb.sh (подробнее - в readme.txt)
+	- Пакеты для Fedora 44 и новее (x86_64 и aarch64):
+	  angband-ru-3.0.5r_utf8-1.fc44.<архитектура>.rpm ставят игру в
+	  /usr/bin/angband-ru и /usr/share/angband-ru, удаляются командой
+	  dnf remove angband-ru. Собираются скриптом
+	  packaging/fedora/build-rpm.sh из архива исходников
+	  angband-ru-3.0.5r-utf8.tar.gz, который делает скрипт
+	  packaging/release/make-tarball.sh (подробнее - в readme.txt и
+	  BUILDING.md)
 	- Добавлены автоматические тесты (каталог tests/)
 	- Команда версии (V) и дамп персонажа показывают 3.0.5r-utf8
 

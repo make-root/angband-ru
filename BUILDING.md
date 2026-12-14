@@ -16,6 +16,8 @@ Contents:
 - Installing the game
 - The macOS package
 - The Ubuntu packages
+- The release tarball
+- The Fedora packages
 - Compiler options
 - Text in the C sources
 - Unsupported ports
@@ -470,6 +472,223 @@ minimized: dpkg leaves out the files of `/usr/share/doc`
 first.  A package of a foreign architecture runs through emulation
 with `ptyrun.py --delay 2`.  The four tests take ten minutes or more,
 most of it `apt-get` (python3 and the locales for the games).
+
+
+## The release tarball
+
+The packages for Fedora (and those of Arch Linux and Homebrew, which
+build the game on the machine of the user) are built from a source
+tarball of the release, not from the git repository.
+`packaging/release/make-tarball.sh` makes it, from the top of the git
+repository:
+
+```
+packaging/release/make-tarball.sh            # HEAD
+packaging/release/make-tarball.sh --rev v1   # a tag or another revision
+```
+
+It writes `dist/angband-ru-3.0.5r-utf8.tar.gz` (`--outdir DIR` writes
+into `DIR` instead), with the files of the revision in the directory
+`angband-ru-3.0.5r-utf8/`, and prints the path, the size and the
+SHA-256 (the last line as `sha256sum` prints it).  The version in the
+names is `VERSION_LABEL` of `src/defines.h` in that revision.
+
+- **What is in it.**  `git archive` of the revision: exactly the files
+  that git tracks there (changes that are not committed are not in it;
+  the script says so), all with the time of the commit, owned by root,
+  with the modes 644 and 755, and the commit id in a pax header.  The
+  tree is the same as a fresh clone, and it builds the same way:
+  `./configure && make`, or `./configure --enable-user-dirs && make &&
+  make install` (see "A fresh clone and the generated files" and
+  "Installing the game").
+- **Reproducible.**  git compresses the tarball itself (its internal
+  gzip, which leaves the time and the name out of the gzip header), so
+  two runs for the same revision give the same bytes, and the SHA-256
+  in the recipes of the packages stays right.  The bytes depend only on
+  the revision and on the zlib of git; another git may compress
+  differently, but `gzip -dc` gives the same tar.  Publish this file in
+  the release, not the archive that GitHub makes of a tag, whose bytes
+  are not under your control.
+
+### The versions in the packages
+
+The version of the game is `3.0.5r-utf8`.  It is the version of the
+`.pkg`, the name of the tarball and its directory, and, with the
+revision of the package, the version of the `.deb`
+(`3.0.5r-utf8-1`).  The `Version` of an RPM cannot contain `-` (it
+separates the version from the release), and neither can the `pkgver`
+of an Arch package.  Both packages use `3.0.5r_utf8`: the same with
+`_` in place of `-`.  Both formats allow `_`, and both compare it as
+a separator, like `.`, so a later version such as `3.0.5r_utf8.1`
+sorts after it.  The other characters that RPM allows have a meaning:
+`~` sorts before the version without it (a pre-release), and `^` is a
+snapshot after it.  The file name of the RPM is then
+`angband-ru-3.0.5r_utf8-1.fc44.x86_64.rpm`; the spec file keeps the
+version of the game as `srcversion` for the tarball.
+
+
+## The Fedora packages
+
+`packaging/fedora/build-rpm.sh` makes the RPM packages for Fedora 44
+and newer, for x86_64 and aarch64, from the release tarball, on any
+machine where Docker runs (on macOS Colima is enough):
+
+```
+packaging/fedora/build-rpm.sh
+```
+
+It makes the release tarball of `HEAD` (`--rev REV` another revision;
+see "The release tarball") in `dist/`, then builds from it and writes
+`dist/angband-ru-3.0.5r_utf8-1.fc44.aarch64.rpm`,
+`dist/angband-ru-3.0.5r_utf8-1.fc44.x86_64.rpm` and the source package
+`dist/angband-ru-3.0.5r_utf8-1.fc44.src.rpm`.  `--tarball FILE` builds
+from a tarball that is already there, such as the published one.  A
+package installs:
+
+| File | What |
+|---|---|
+| `/usr/bin/angband-ru` | the program |
+| `/usr/share/angband-ru/lib/` | the lib folder, as `make install` puts it |
+| `/usr/share/doc/angband-ru/readme.txt`, `history.txt` | the documents (`%doc`) |
+| `/usr/share/licenses/angband-ru/COPYING.eng` | the license (`%license`) |
+| `/usr/lib/.build-id/xx/...` | the build-id link of the program, as in every Fedora package |
+
+These are the places of the Fedora packaging guidelines: Fedora has no
+`/usr/games`, and games install their programs in `%{_bindir}` and
+their data in `%{_datadir}/<name>`.  Nothing is setuid or setgid, and
+the package has no scriptlets: the game writes only into the user
+directory, `~/.angband/Angband-ru` (see "Installing the game").
+
+- **The spec file.**  `packaging/fedora/angband-ru.spec` is the one in
+  the tarball; `build-rpm.sh` takes it from there, so the packages are
+  made from the tarball alone.  It is a template: `Source0`, `URL` and
+  the name in `%changelog` are placeholders (`example.invalid`), and
+  the script gives rpmbuild the Packager `angband-ru packagers
+  <angband-ru@example.invalid>` (Fedora does not want a `Packager` tag
+  in the spec file).  rpmbuild needs only the tarball under the name at
+  the end of `Source0`.  The spec runs `%configure --enable-user-dirs
+  --with-libpath=/usr/share/angband-ru/lib`, with
+  `--program-transform-name` for the name `angband-ru`: `%configure`
+  passes an empty `--program-prefix`, and then `configure` keeps the
+  name `angband`.  `BuildRequires` are gcc, make and ncurses-devel.
+- **The license.**  `License: LicenseRef-Moria-Angband AND MIT AND
+  LicenseRef-Tolua`.  The Moria/Angband license of `COPYING.eng` allows
+  copying and distribution only for educational, research and not for
+  profit purposes; SPDX has no identifier for it, so it is a
+  `LicenseRef-` of its own.  The program also has Lua 5.0.1 (MIT) and
+  tolua (`LicenseRef-Tolua` in the license list of Fedora) of
+  `src/lua` in it.  Fedora does not accept the Moria/Angband license, so
+  the package cannot be in Fedora or in Copr: it is a file to
+  download and install.
+- **Fedora 44 for both releases.**  Fedora supports two releases at a
+  time; now they are 45 (`fedora:latest`) and 44.  The packages are
+  built on the older one, Fedora 44 (`--fedora N` another), so they
+  ask for the libraries of 44 or newer (`libc.so.6`,
+  `libncursesw.so.6`, `libtinfo.so.6`, found by rpmbuild), and the same
+  package installs and runs on 44 and 45 (`test-rpm.sh` checks both).
+  The `.fc44` in the release says where it was built.  When Fedora 44
+  reaches its end of life, build on 45 and test on 45 and 46.
+- **The build environment.**  `packaging/fedora/Dockerfile` is Fedora
+  44 with `rpm-build` (and with it the Fedora macros and compiler
+  flags), GCC, ncurses-devel and `rpmlint`.  The script builds it as the
+  image `angband-ru-rpm:f44-ARCH` for each architecture (the first time
+  it downloads Fedora packages; about 900 MB each), from the image of
+  `fedora:44` of that architecture by its digest, as for the Ubuntu
+  packages (see there).  The container gets the tarball and the script
+  on its standard input, without the network, and gives the packages
+  and the logs back on its standard output.
+- **The build.**  `rpmbuild -ba` with the Fedora flags (`-O2 -flto`,
+  `_FORTIFY_SOURCE=3`, the stack protector, `-z relro -z now`, and
+  `-Wall`, so GCC gives about 25 warnings, most of them of the original
+  code and of Lua).  find-debuginfo strips the program and makes the
+  debuginfo and debugsource packages; they are kept only with `--keep
+  DIR`.  The source package is the one of the first architecture
+  built.
+- **x86_64 on Apple silicon** runs through the qemu emulation of
+  Colima, as the amd64 Ubuntu package does, with up to six tries of
+  rpmbuild (three natively): the qemu 7.0 of Colima crashes about one
+  process in fifty (mostly the compiler: a segmentation fault of
+  `cc1`), and a build runs hundreds, so tries fail often.  A crash in a
+  test program of `configure` does not always stop the build: it can
+  change what `configure` finds (once ncursesw without its
+  wide-character functions, once `struct tm` in `sys/time.h`), and the
+  build goes on with that.  So the script builds the native
+  architecture first and gives its results of `configure` (the
+  `checking ...` lines of the log, without the names of the
+  architectures and the checks that measure time) to the emulated
+  build, which counts as failed if its results differ.  To build only
+  the emulated architecture, give it the results of a native build with
+  `--configure-ref FILE` (`configure-ARCH.txt` of `--keep`); without
+  them the script says that it cannot compare.  GNU tar 1.35 of Fedora
+  cannot unpack a file below a directory under this qemu ("Cannot open:
+  Function not implemented"), so there `%prep` and rpmlint unpack with
+  `bsdtar` (the script finds this out by itself and says so), and the
+  input of the container is a tar archive without directories.
+- **rpmlint** checks the spec file and the packages in the container,
+  with the configuration of Fedora, and the build fails if it finds an
+  error.  It leaves warnings: `invalid-license
+  LicenseRef-Moria-Angband` (the license is not in the list of Fedora,
+  see above), `no-manual-page-for-binary` (the game has no manual page;
+  `angband-ru -h` lists the options), and `no-%check-section` (the game
+  is interactive; `test-rpm.sh` plays it).
+- **Options.**  `--arch ARCH` builds only `aarch64` or `x86_64`; `--rev
+  REV` or `--tarball FILE` as above; `--fedora N` builds on Fedora N;
+  `--outdir DIR` writes the tarball and the packages into `DIR` instead
+  of `dist/`; `--keep DIR` keeps the logs (the rpmbuild log, the output
+  of rpmlint and the results of `configure` for each architecture) and
+  the debuginfo packages; `--configure-ref FILE` as above; `--help`
+  lists them.  The build takes about a minute natively and four
+  minutes under emulation, four more for every try again (once three
+  tries took thirteen minutes), plus the images the first time (a few
+  minutes each).
+
+`packaging/fedora/test-rpm.sh` checks the packages in clean Fedora
+containers, `fedora:44` and `fedora:45` (or the releases of
+`--fedora`), of the architecture of each package:
+
+```
+packaging/fedora/test-rpm.sh dist/angband-ru-3.0.5r_utf8-1.fc44.*64.rpm
+```
+
+For each package and release it checks the fields, the dependencies
+and the files of the package (`rpm -qip`, `-qlpv`: owners, modes,
+paths, `%doc` and `%license`), lets dnf resolve the package in an
+empty installroot (it must pull glibc and ncurses-libs from the Fedora
+repositories; the images have them already, since bash needs them),
+installs it with `dnf install ./PACKAGE` (with the documents: the
+images set `tsflags=nodocs`), checks it with `rpm -V`, the lib folder
+against `lib/` of the tree, and `ldd`, and plays it as an ordinary
+user through `tests/ptyrun.py`, as `test-deb.sh` does: in a KOI8-R
+terminal with `-du=`, and in a UTF-8 terminal with the default user
+directory `~/.angband/Angband-ru`.  The locales come from
+`glibc-langpack-ru`, and a KOI8-R terminal also needs
+`glibc-gconv-extra`, the package with the KOI8-R converter of glibc:
+without it the C library cannot write a character in that locale, and
+the game, as any program, shows `?` for every Russian letter.  The
+package does not require it (a UTF-8 terminal does not need it);
+`readme.txt` tells the players of KOI8-R to install both.  The
+savefile, the high scores and the data caches (the same as
+`tests/ref-raw/`) must be in the user directory, and no other file of
+the container may change.  Then `dnf remove angband-ru` must remove
+every file of the package and leave the user directory.  The
+containers need the network (for dnf).
+
+A package of a foreign architecture (x86_64 on Apple silicon) runs
+through the qemu 7.0 of Colima, with `ptyrun.py --delay 2`, and two
+things of Fedora do not work there.  GNU tar cannot unpack a file below
+a directory, so the script unpacks the files of the tree member by
+member (`tar -xO`).  And the glibc of Fedora 44 and 45 (2.42 and newer)
+sets the terminal with the ioctls `TCGETS2` and `TCSETS2`, which this
+qemu does not know: every `tcgetattr()` fails with "Function not
+implemented", curses cannot switch the terminal to raw mode, and the
+game reads no key (a real x86_64 machine has no such problem; the
+Ubuntu images, with an older glibc, have none either).  So where
+`tcgetattr()` fails, the script installs gcc, builds a small shim with
+`tcgetattr()` and `tcsetattr()` over the older ioctls `TCGETS` and
+`TCSETS` (`make_shim` in the script), gives it to the games with
+`LD_PRELOAD`, and says so.  The test of an x86_64 package takes
+about ten minutes for each release this way, an aarch64 package
+under two minutes.
 
 
 ## Compiler options
