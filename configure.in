@@ -10,6 +10,20 @@ AM_CONFIG_HEADER(src/autoconf.h)
 
 AM_INIT_AUTOMAKE(angband, 3.0.5)
 
+dnl configure, aclocal.m4, src/autoconf.h.in and the Makefile.in files
+dnl are kept in git, made by "autoreconf -fi" with Autoconf 2.73 and
+dnl Automake 1.20 (see BUILDING.md).  git does not keep the modification
+dnl times of files, so in a fresh clone configure.in may be a little newer
+dnl than configure, or a Makefile.am than its Makefile.in.  Without
+dnl maintainer mode make would then run aclocal, automake and autoconf
+dnl again, which fails where these exact versions are not installed (it
+dnl does on Debian), and else changes the files in git.  In maintainer
+dnl mode, off by default, the Makefiles have no rules to remake these
+dnl files: after a change to configure.in, acinclude.m4 or a Makefile.am,
+dnl run "autoreconf -fi" by hand (or configure with
+dnl --enable-maintainer-mode).
+AM_MAINTAINER_MODE
+
 AC_ARG_WITH(setgid,
 [  --with-setgid=NAME      install angband as group NAME],
 [case "${withval}" in
@@ -126,8 +140,9 @@ else
   dnl A candidate is taken if a program that defines
   dnl _XOPEN_SOURCE_EXTENDED and includes <ncurses.h>, as main-gcu.c does,
   dnl compiles and links with calls to mvwaddnwstr and get_wch.
-  dnl Without such a library the game has no curses front-end; then, as
-  dnl before when no curses was found, configure looks for termcap.
+  dnl Without such a library configure stops: the curses front-end
+  dnl (main-gcu.c) is the only one that is supported, and the game has
+  dnl no other.
   angband_ncursesw_config=no
   AM_PATH_NCURSESW([angband_ncursesw_config=yes])
   if test "$angband_ncursesw_config" = no; then
@@ -173,84 +188,21 @@ return get_wch(&c);
     dnl 4.2.6 checks, too).
     AC_SEARCH_LIBS([keypad], [tinfow tinfo])
   else
-    AC_MSG_WARN([no curses library with the wide-character functions
-(ncursesw) was found, so the game is built without the curses front-end.
-On Linux, install the development files of ncurses, for example the
-package libncurses-dev on Debian.])
-    AC_CHECK_LIB(termcap, tgetent,
-      [AC_DEFINE([USE_CAP], 1, [Use the libtermcap front-end])
-       LIBS="-ltermcap $LIBS"])
+    AC_MSG_ERROR([no curses library with the wide-character functions
+(ncursesw) was found.  The game needs one for its terminal (curses)
+front-end, the only one that it supports.  On Linux, install the
+development files of ncurses, for example the package libncurses-dev on
+Debian (see BUILDING.md).])
   fi
 
-  dnl Check for GTK
-  if test "X${enable_gtk-no}" != Xno ; then
-    AC_DEFINE([USE_GTK], 1, [Use the GTK front-end])
-
-    AC_CACHE_CHECK(gtk-config --libs, ac_cv_gtk_libs,
-      [ac_cv_gtk_libs=`(  gtk-config --libs  ) 2>&5` || ac_cv_gtk_libs=""])
-    AC_CACHE_CHECK(gtk-config --cflags, ac_cv_gtk_cflags,
-      [ac_cv_gtk_cflags=`(gtk-config --cflags) 2>&5` || ac_cv_gtk_cflags="no"])
-    if test "X$ac_cv_gtk_libs" = X || test "X$ac_cv_gtk_cflags" = Xno; then
-      AC_MSG_ERROR([Could not find GTK.])
-    fi
-    CFLAGS="$ac_cv_gtk_cflags $CFLAGS"
-    LIBS="$ac_cv_gtk_libs $LIBS"
-
-    AC_CACHE_CHECK(for gtk_widget_show, ac_cv_lib_gtk_gtk_widget_show,
-      [AC_LINK_IFELSE([AC_LANG_PROGRAM([[
-#include <gtk/gtk.h>
-#include <gdk/gdkkeysyms.h>
-#include <X11/Xlib.h>]], [[gtk_widget_show((GtkWidget *)0);]])],[ac_cv_lib_gtk_gtk_widget_show=yes],[AC_MSG_ERROR([Failed to link GTK.])])])
-  fi
-
-  if test "x${enable_gtk-no}" = xno ||
-     test "x${with_x+set}" != x ||
-     test "x$x_includes" != xNONE || test "x$x_libraries" != xNONE
-  then
-    dnl Checks for X window system.
-    AC_PATH_XTRA
-  fi
-
-  AC_ARG_ENABLE(gtk, [  --enable-gtk            enable the GTK X11 module])
-
-  if test "x${enable_gtk-no}" != xno || test "$no_x" != "yes"; then
-    ANGBAND_OBJS="maid-x11.o"
-    AC_SUBST(ANGBAND_OBJS)
-  fi
-
-  if test "$no_x" != "yes"; then
-    AC_DEFINE([USE_X11], 1, [Use the X11 front-end])
-    AC_DEFINE([USE_XPJ], 1, [Use the isometric X11 front-end])
-
-    LIBS="-lX11 $X_EXTRA_LIBS $LIBS"
-    CFLAGS="$CFLAGS $X_CFLAGS"
-    LDFLAGS="$LDFLAGS $X_LIBS"
-    dnl X_PRE_LIBS is prepended to LIBS below.
-
-    dnl Check for the Athena widget set
-    dnl
-    dnl Does anyone know if it is OK to put '-lXmu -lXt' *before* X_PRE_LIBS?
-    dnl If so this code can be simplified by inserting X_PRE_LIBS in LIBS above.
-    dnl Today libraries come in the same sequence as in the old src/Makefile.std,
-    dnl since that is presumably the way which has been tested most.
-    x_more_libs="$X_PRE_LIBS -lXt"
-    AC_CHECK_LIB(Xmu, main, x_more_libs="$X_PRE_LIBS -lXmu -lXt", , $x_more_libs)
-    AC_CHECK_LIB(Xext, main, x_more_libs="-lXext $x_more_libs", , $x_more_libs)
-
-    dnl Note: Both Xaw libraries and includes may be in nostandard places.
-    ac_save_LIBS="$LIBS"
-    LIBS="-lXaw $x_more_libs $LIBS"
-    AC_CACHE_CHECK(for X11 Athena widget set, ac_cv_athena_widget,
-                   [AC_LINK_IFELSE([AC_LANG_PROGRAM([[
-#include <X11/IntrinsicP.h>
-#include <X11/Xaw/SimpleP.h>
-#include <X11/Xaw/Simple.h>
-#include <X11/Xaw/XawInit.h>]], [[XawInitializeWidgetSet();]])],[ac_cv_athena_widget=yes],[ac_cv_athena_widget=no])])
-    case "$ac_cv_athena_widget" in
-    yes) AC_DEFINE([USE_XAW], 1, [Use the Athena Widget set front-end]) ;;
-    *)	  LIBS="$X_PRE_LIBS $ac_save_LIBS" ;;
-    esac
-  fi
+  dnl The other front-ends of the game are not supported (see
+  dnl BUILDING.md): X11, XPJ and Xaw (main-x11.c, main-xpj.c,
+  dnl main-xaw.c), GTK (main-gtk.c) and termcap (main-cap.c).  They were
+  dnl not converted: they draw the KOI8-R bytes of the game's text as
+  dnl they are and read the keyboard byte by byte, and nobody tests them.
+  dnl The game tries X11 before curses, so a build that found X11 would
+  dnl open an X11 window by default.  So configure no longer looks for
+  dnl X11, GTK or termcap, and has no --with-x and --enable-gtk.
 fi
 
 AM_CONDITIONAL(CYGWIN, test "$CYGWIN" = "yes")

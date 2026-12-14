@@ -1,3 +1,5 @@
+See BUILDING.md to build this version (3.0.5r-utf8); the notes below are out of date.
+
 Compiling Angband
 =================
 

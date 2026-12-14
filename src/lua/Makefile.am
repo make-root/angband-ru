@@ -1,5 +1,7 @@
 ## Makefile.am -- Process this file with automake to process Makefile.in
 
+AUTOMAKE_OPTIONS = foreign
+
 noinst_LIBRARIES = liblua.a
 
 noinst_PROGRAMS = tolua

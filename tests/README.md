@@ -913,7 +913,11 @@ stops with "bind source path does not exist".
    autoconf and automake of the container (2.72 and 1.17), which are
    not the versions that made the files in git (2.73 and 1.20).  With
    the modification times kept, make has no reason to do that.  (If it
-   tries, the log shows `missing aclocal-1.20` or the like.)
+   tries, the log shows `missing aclocal-1.20` or the like.)  From task
+   T6.3 on, `configure.in` calls `AM_MAINTAINER_MODE`, so the Makefiles
+   have no rules to remake these files at all, and a fresh `git clone`
+   builds too (see `BUILDING.md`, "A fresh clone and the generated
+   files"); the check stays as a guard.
 4. Runs every COMMAND with bash (`eval`) in `/build`, in order, and
    prints a summary.  A failed command does not stop the others.
    Without COMMAND it runs the smoke test (below); the word `smoke`

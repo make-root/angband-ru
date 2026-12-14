@@ -18,4 +18,4 @@
      Посылайте комментарии, сообщения об ошибках и патчи: "uav@urmail.ru"
 	 Группа новостей Angband: "news:rec.games.roguelike.angband"
       Пожалуйста, прочитайте файлы справки, в особенности  "general.txt"
-     Angband доступен для Unix, X11, DOS, Windows, Macintosh, Amiga и др.
+      Эта версия Angband работает в терминале (curses) на macOS и Linux.
