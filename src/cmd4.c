@@ -144,14 +144,21 @@ static void remove_old_dump(cptr orig_file, cptr mark)
 
 /*
  * Output the header of a pref-file dump
+ *
+ * Every line of a dump is written with text_fprintf(), in UTF-8, as
+ * process_pref_file() reads it back with my_fgets().  Only the comments
+ * (option descriptions, names of monsters, objects, features, flavors
+ * and colors) may have Russian text; the data lines are ASCII, since
+ * ascii_to_text() writes other bytes as "\xNN", and so they are the same
+ * in KOI8-R and UTF-8.
  */
 static void pref_header(FILE *fff, cptr mark)
 {
 	/* Start of dump */
-	fprintf(fff, "%s begin %s\n", dump_seperator, mark);
+	text_fprintf(fff, "%s begin %s\n", dump_seperator, mark);
 
-	fprintf(fff, "# *Warning!*  The lines below are an automatic dump.\n");
-	fprintf(fff, "# Don't edit them; changes will be deleted and replaced automatically.\n");
+	text_fprintf(fff, "# *Warning!*  The lines below are an automatic dump.\n");
+	text_fprintf(fff, "# Don't edit them; changes will be deleted and replaced automatically.\n");
 }
 
 
@@ -160,11 +167,11 @@ static void pref_header(FILE *fff, cptr mark)
  */
 static void pref_footer(FILE *fff, cptr mark)
 {
-	fprintf(fff, "# *Warning!*  The lines above are an automatic dump.\n");
-	fprintf(fff, "# Don't edit them; changes will be deleted and replaced automatically.\n");
+	text_fprintf(fff, "# *Warning!*  The lines above are an automatic dump.\n");
+	text_fprintf(fff, "# Don't edit them; changes will be deleted and replaced automatically.\n");
 
 	/* End of dump */
-	fprintf(fff, "%s end %s\n", dump_seperator, mark);
+	text_fprintf(fff, "%s end %s\n", dump_seperator, mark);
 }
 
 
@@ -945,10 +952,10 @@ static errr option_dump(cptr fname)
 	pref_header(fff, mark);
 
 	/* Skip some lines */
-	fprintf(fff, "\n\n");
+	text_fprintf(fff, "\n\n");
 
 	/* Start dumping */
-	fprintf(fff, "# Automatic option dump\n\n");
+	text_fprintf(fff, "# Automatic option dump\n\n");
 
 	/* Dump options (skip cheat, adult, score) */
 	for (i = 0; i < OPT_CHEAT; i++)
@@ -957,20 +964,20 @@ static errr option_dump(cptr fname)
 		if (!option_text[i]) continue;
 
 		/* Comment */
-		fprintf(fff, "# Option '%s'\n", option_desc[i]);
+		text_fprintf(fff, "# Option '%s'\n", option_desc[i]);
 
 		/* Dump the option */
 		if (op_ptr->opt[i])
 		{
-			fprintf(fff, "Y:%s\n", option_text[i]);
+			text_fprintf(fff, "Y:%s\n", option_text[i]);
 		}
 		else
 		{
-			fprintf(fff, "X:%s\n", option_text[i]);
+			text_fprintf(fff, "X:%s\n", option_text[i]);
 		}
 
 		/* Skip a line */
-		fprintf(fff, "\n");
+		text_fprintf(fff, "\n");
 	}
 
 	/* Dump window flags */
@@ -986,21 +993,21 @@ static errr option_dump(cptr fname)
 			if (!window_flag_desc[j]) continue;
 
 			/* Comment */
-			fprintf(fff, "# Window '%s', Flag '%s'\n",
-			        angband_term_name[i], window_flag_desc[j]);
+			text_fprintf(fff, "# Window '%s', Flag '%s'\n",
+			             angband_term_name[i], window_flag_desc[j]);
 
 			/* Dump the flag */
 			if (op_ptr->window_flag[i] & (1L << j))
 			{
-				fprintf(fff, "W:%d:%d:1\n", i, j);
+				text_fprintf(fff, "W:%d:%d:1\n", i, j);
 			}
 			else
 			{
-				fprintf(fff, "W:%d:%d:0\n", i, j);
+				text_fprintf(fff, "W:%d:%d:0\n", i, j);
 			}
 
 			/* Skip a line */
-			fprintf(fff, "\n");
+			text_fprintf(fff, "\n");
 		}
 	}
 
@@ -1249,35 +1256,35 @@ static errr macro_dump(cptr fname)
 	pref_header(fff, mark);
 
 	/* Skip some lines */
-	fprintf(fff, "\n\n");
+	text_fprintf(fff, "\n\n");
 
 	/* Start dumping */
-	fprintf(fff, "# Automatic macro dump\n\n");
+	text_fprintf(fff, "# Automatic macro dump\n\n");
 
 	/* Dump them */
 	for (i = 0; i < macro__num; i++)
 	{
 		/* Start the macro */
-		fprintf(fff, "# Macro '%d'\n\n", i);
+		text_fprintf(fff, "# Macro '%d'\n\n", i);
 
 		/* Extract the macro action */
 		ascii_to_text(buf, sizeof(buf), macro__act[i]);
 
 		/* Dump the macro action */
-		fprintf(fff, "A:%s\n", buf);
+		text_fprintf(fff, "A:%s\n", buf);
 
 		/* Extract the macro pattern */
 		ascii_to_text(buf, sizeof(buf), macro__pat[i]);
 
 		/* Dump the macro pattern */
-		fprintf(fff, "P:%s\n", buf);
+		text_fprintf(fff, "P:%s\n", buf);
 
 		/* End the macro */
-		fprintf(fff, "\n\n");
+		text_fprintf(fff, "\n\n");
 	}
 
 	/* Start dumping */
-	fprintf(fff, "\n\n\n\n");
+	text_fprintf(fff, "\n\n\n\n");
 
 	/* Output footer */
 	pref_footer(fff, mark);
@@ -1429,10 +1436,10 @@ static errr keymap_dump(cptr fname)
 	pref_header(fff, mark);
 
 	/* Skip some lines */
-	fprintf(fff, "\n\n");
+	text_fprintf(fff, "\n\n");
 
 	/* Start dumping */
-	fprintf(fff, "# Automatic keymap dump\n\n");
+	text_fprintf(fff, "# Automatic keymap dump\n\n");
 
 	/* Dump them */
 	for (i = 0; i < (int)N_ELEMENTS(keymap_act[mode]); i++)
@@ -1451,7 +1458,7 @@ static errr keymap_dump(cptr fname)
 		ascii_to_text(buf, sizeof(buf), act);
 
 		/* Dump the keymap action */
-		fprintf(fff, "A:%s\n", buf);
+		text_fprintf(fff, "A:%s\n", buf);
 
 		/* Convert the key into a string */
 		key[0] = i;
@@ -1460,14 +1467,14 @@ static errr keymap_dump(cptr fname)
 		ascii_to_text(buf, sizeof(buf), key);
 
 		/* Dump the keymap pattern */
-		fprintf(fff, "C:%d:%s\n", mode, buf);
+		text_fprintf(fff, "C:%d:%s\n", mode, buf);
 
 		/* Skip a line */
-		fprintf(fff, "\n");
+		text_fprintf(fff, "\n");
 	}
 
 	/* Skip some lines */
-	fprintf(fff, "\n\n\n");
+	text_fprintf(fff, "\n\n\n");
 
 	/* Output footer */
 	pref_footer(fff, mark);
@@ -1954,10 +1961,10 @@ void do_cmd_visuals(void)
 			pref_header(fff, mark);
 
 			/* Skip some lines */
-			fprintf(fff, "\n\n");
+			text_fprintf(fff, "\n\n");
 
 			/* Start dumping */
-			fprintf(fff, "# Monster attr/char definitions\n\n");
+			text_fprintf(fff, "# Monster attr/char definitions\n\n");
 
 			/* Dump monsters */
 			for (i = 0; i < z_info->r_max; i++)
@@ -1968,15 +1975,15 @@ void do_cmd_visuals(void)
 				if (!r_ptr->name) continue;
 
 				/* Dump a comment */
-				fprintf(fff, "# %s\n", (r_name + r_ptr->name));
+				text_fprintf(fff, "# %s\n", (r_name + r_ptr->name));
 
 				/* Dump the monster attr/char info */
-				fprintf(fff, "R:%d:0x%02X:0x%02X\n\n", i,
-				        (byte)(r_ptr->x_attr), (byte)(r_ptr->x_char));
+				text_fprintf(fff, "R:%d:0x%02X:0x%02X\n\n", i,
+				             (byte)(r_ptr->x_attr), (byte)(r_ptr->x_char));
 			}
 
 			/* All done */
-			fprintf(fff, "\n\n\n\n");
+			text_fprintf(fff, "\n\n\n\n");
 
 			/* Output footer */
 			pref_footer(fff, mark);
@@ -2022,10 +2029,10 @@ void do_cmd_visuals(void)
 			pref_header(fff, mark);
 
 			/* Skip some lines */
-			fprintf(fff, "\n\n");
+			text_fprintf(fff, "\n\n");
 
 			/* Start dumping */
-			fprintf(fff, "# Object attr/char definitions\n\n");
+			text_fprintf(fff, "# Object attr/char definitions\n\n");
 
 			/* Dump objects */
 			for (i = 0; i < z_info->k_max; i++)
@@ -2036,15 +2043,15 @@ void do_cmd_visuals(void)
 				if (!k_ptr->name) continue;
 
 				/* Dump a comment */
-				fprintf(fff, "# %s\n", (k_name + k_ptr->name));
+				text_fprintf(fff, "# %s\n", (k_name + k_ptr->name));
 
 				/* Dump the object attr/char info */
-				fprintf(fff, "K:%d:0x%02X:0x%02X\n\n", i,
-				        (byte)(k_ptr->x_attr), (byte)(k_ptr->x_char));
+				text_fprintf(fff, "K:%d:0x%02X:0x%02X\n\n", i,
+				             (byte)(k_ptr->x_attr), (byte)(k_ptr->x_char));
 			}
 
 			/* All done */
-			fprintf(fff, "\n\n\n\n");
+			text_fprintf(fff, "\n\n\n\n");
 
 			/* Output footer */
 			pref_footer(fff, mark);
@@ -2090,10 +2097,10 @@ void do_cmd_visuals(void)
 			pref_header(fff, mark);
 
 			/* Skip some lines */
-			fprintf(fff, "\n\n");
+			text_fprintf(fff, "\n\n");
 
 			/* Start dumping */
-			fprintf(fff, "# Feature attr/char definitions\n\n");
+			text_fprintf(fff, "# Feature attr/char definitions\n\n");
 
 			/* Dump features */
 			for (i = 0; i < z_info->f_max; i++)
@@ -2104,15 +2111,15 @@ void do_cmd_visuals(void)
 				if (!f_ptr->name) continue;
 
 				/* Dump a comment */
-				fprintf(fff, "# %s\n", (f_name + f_ptr->name));
+				text_fprintf(fff, "# %s\n", (f_name + f_ptr->name));
 
 				/* Dump the feature attr/char info */
-				fprintf(fff, "F:%d:0x%02X:0x%02X\n\n", i,
-				        (byte)(f_ptr->x_attr), (byte)(f_ptr->x_char));
+				text_fprintf(fff, "F:%d:0x%02X:0x%02X\n\n", i,
+				             (byte)(f_ptr->x_attr), (byte)(f_ptr->x_char));
 			}
 
 			/* All done */
-			fprintf(fff, "\n\n\n\n");
+			text_fprintf(fff, "\n\n\n\n");
 
 			/* Output footer */
 			pref_footer(fff, mark);
@@ -2158,10 +2165,10 @@ void do_cmd_visuals(void)
 			pref_header(fff, mark);
 
 			/* Skip some lines */
-			fprintf(fff, "\n\n");
+			text_fprintf(fff, "\n\n");
 
 			/* Start dumping */
-			fprintf(fff, "# Flavor attr/char definitions\n\n");
+			text_fprintf(fff, "# Flavor attr/char definitions\n\n");
 
 			/* Dump flavors */
 			for (i = 0; i < z_info->flavor_max; i++)
@@ -2169,15 +2176,15 @@ void do_cmd_visuals(void)
 				flavor_type *flavor_ptr = &flavor_info[i];
 
 				/* Dump a comment */
-				fprintf(fff, "# %s\n", (flavor_text + flavor_ptr->text));
+				text_fprintf(fff, "# %s\n", (flavor_text + flavor_ptr->text));
 
 				/* Dump the flavor attr/char info */
-				fprintf(fff, "L:%d:0x%02X:0x%02X\n\n", i,
-				        (byte)(flavor_ptr->x_attr), (byte)(flavor_ptr->x_char));
+				text_fprintf(fff, "L:%d:0x%02X:0x%02X\n\n", i,
+				             (byte)(flavor_ptr->x_attr), (byte)(flavor_ptr->x_char));
 			}
 
 			/* All done */
-			fprintf(fff, "\n\n\n\n");
+			text_fprintf(fff, "\n\n\n\n");
 
 			/* Output footer */
 			pref_footer(fff, mark);
@@ -2640,10 +2647,10 @@ void do_cmd_colors(void)
 			pref_header(fff, mark);
 
 			/* Skip some lines */
-			fprintf(fff, "\n\n");
+			text_fprintf(fff, "\n\n");
 
 			/* Start dumping */
-			fprintf(fff, "# Color redefinitions\n\n");
+			text_fprintf(fff, "# Color redefinitions\n\n");
 
 			/* Dump colors */
 			for (i = 0; i < 256; i++)
@@ -2662,15 +2669,15 @@ void do_cmd_colors(void)
 				if (i < 16) name = color_names[i];
 
 				/* Dump a comment */
-				fprintf(fff, "# Color '%s'\n", name);
+				text_fprintf(fff, "# Color '%s'\n", name);
 
 				/* Dump the monster attr/char info */
-				fprintf(fff, "V:%d:0x%02X:0x%02X:0x%02X:0x%02X\n\n",
-				        i, kv, rv, gv, bv);
+				text_fprintf(fff, "V:%d:0x%02X:0x%02X:0x%02X:0x%02X\n\n",
+				             i, kv, rv, gv, bv);
 			}
 
 			/* All done */
-			fprintf(fff, "\n\n\n\n");
+			text_fprintf(fff, "\n\n\n\n");
 
 			/* Output footer */
 			pref_footer(fff, mark);
