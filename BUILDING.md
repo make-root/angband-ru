@@ -14,6 +14,7 @@ Contents:
 - A fresh clone and the generated files
 - Running the game
 - Installing the game
+- The macOS package
 - Compiler options
 - Text in the C sources
 - Unsupported ports
@@ -241,6 +242,96 @@ sudo make install
   writes `./lib/`.  `--with-setgid`, the multi-user installation of the
   original game with a shared `lib/` that a group may write, cannot be
   combined with it; it was not tested in this version.
+
+
+## The macOS package
+
+`packaging/macos/build-pkg.sh` makes an installer package for macOS
+on Apple silicon, from the top of the git repository (built or not):
+
+```
+packaging/macos/build-pkg.sh
+```
+
+It writes `dist/angband-ru-3.0.5r-utf8-macos-arm64.pkg` (git ignores
+`dist/`).  The package installs:
+
+| File | What |
+|---|---|
+| `/usr/local/bin/angband-ru` | the program |
+| `/usr/local/share/angband-ru/lib/` | the lib folder, as `make install` puts it |
+| `/usr/local/share/angband-ru/readme.txt`, `history.txt`, `COPYING.eng` | the documents for the players and the license |
+| `/usr/local/share/angband-ru/uninstall.sh` | removes the game |
+
+- **The build.**  The script copies the files of a git revision (`HEAD`,
+  or `--rev REV`) with `git archive` into a temporary directory and
+  builds there, never in the working tree; changes that are not
+  committed are not in the package (it says so).  It runs
+  `./configure --enable-user-dirs --prefix=/usr/local
+  --with-libpath=/usr/local/share/angband-ru/lib` with `CC=gcc-16`
+  (or `$CC`), `make` and `make install DESTDIR=` (see "Installing the
+  game"), then adds the documents and `uninstall.sh`.
+- **macOS 11 or newer.**  The game is compiled and linked for macOS
+  11.0, the first version for Apple silicon
+  (`MACOSX_DEPLOYMENT_TARGET=11.0` and `-mmacosx-version-min=11.0`), so
+  `otool -l` shows `minos 11.0` in `LC_BUILD_VERSION`.  It uses only
+  libraries of the system (`otool -L`: `/usr/lib/libncurses.5.4.dylib`,
+  `libiconv.2.dylib`, `libSystem.B.dylib`), nothing of Homebrew.  It was
+  tested on macOS 26 only.  The script stops if any of this, the
+  architecture (arm64 only) or the lib folder in the program is wrong.
+- **The package.**  `pkgbuild` makes the component package (identifier
+  `local.angband-ru`, version `3.0.5r-utf8`, every file owned by
+  `root:wheel`, modes 755 and 644), and `productbuild` the package with
+  the pages of the installer from `packaging/macos/`: the welcome page
+  `welcome.html` in Russian (what is installed and where, `angband-ru`
+  in Terminal, a UTF-8 or KOI8-R terminal, how to remove the game) and
+  the license, `COPYING.eng`.  The distribution file `distribution.xml`
+  allows only arm64 and macOS 11.0 or newer, on the startup disk.  The
+  package has no scripts and is not signed: macOS opens it only after
+  "Open Anyway" in System Settings (see `readme.txt`).
+- **The payload without extended attributes.**  `pkgbuild` puts the
+  extended attributes of the files into the payload, as AppleDouble
+  files `._<name>`.  macOS adds the attribute `com.apple.provenance` to
+  the files that some programs make, and it cannot be removed (`xattr
+  -c` leaves it).  So the script makes the payload again, a cpio
+  archive of the same files owned by `root:wheel`, and removes the
+  `._` entries from the bill of materials of `pkgbuild`.
+- **Removing the game.**  `sudo /usr/local/share/angband-ru/uninstall.sh`
+  removes `/usr/local/bin/angband-ru` and `/usr/local/share/angband-ru`
+  and forgets the package (`pkgutil --forget local.angband-ru`).  The
+  user directories, `~/.angband/Angband-ru`, stay.
+- **Options.**  `--prefix DIR` builds the same package for `DIR`
+  instead of `/usr/local`, with the lib folder
+  `DIR/share/angband-ru/lib` built into the program (then `--output
+  FILE` is needed); `--keep DIR` keeps the work directory (the tree,
+  `build.log`, the staged files); `--help` lists them.
+
+The program of the package looks for its files in
+`/usr/local/share/angband-ru/lib`, so it cannot run before it is
+installed.  To try a package without installing it, build one for a
+directory that does not exist yet and check it with
+`packaging/macos/test-pkg.sh`:
+
+```
+T=$(mktemp -d)
+packaging/macos/build-pkg.sh --prefix "$T/inst" --output "$T/test.pkg"
+packaging/macos/test-pkg.sh "$T/test.pkg"
+packaging/macos/test-pkg.sh dist/angband-ru-3.0.5r-utf8-macos-arm64.pkg
+```
+
+`test-pkg.sh` expands the package (`pkgutil --expand-full`) and checks
+the distribution, the identifier, version and install location, the
+owners and modes in the bill of materials, the files of the payload
+(the same bytes as in the tree), and the program (arm64, `minos 11.0`,
+the libraries, the lib folder).  For a package of a directory that does
+not exist yet, it also copies the payload there, makes it read-only and
+plays the program through `tests/ptyrun.py` with `-du=` in a UTF-8 and
+a KOI8-R terminal: a new character (`tests/birth-keys.txt`), saved, and
+loaded again.  Everything that the game writes must be in the `-du=`
+directory (the data caches the same as `tests/ref-raw/`), the installed
+files must not change, and `~/.angband/Angband-ru` must not be created.
+Then `uninstall.sh` removes the files.  It takes about a minute.  The
+package of `/usr/local` gets only the checks of the files.
 
 
 ## Compiler options

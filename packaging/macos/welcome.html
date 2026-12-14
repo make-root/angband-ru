@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<!--
+  The welcome page of the macOS installer (task T8.2), in Russian, like
+  the other texts for the players.  packaging/macos/build-pkg.sh replaces
+  the words between @ signs.
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Angband @VERSION@</title>
+<style>
+body { font-family: -apple-system, "Helvetica Neue", sans-serif; font-size: 13px; }
+code { font-family: Menlo, monospace; font-size: 12px; }
+h1 { font-size: 16px; }
+li { margin-bottom: 0.3em; }
+</style>
+</head>
+<body>
+<h1>Angband @VERSION@ — «Провалы Ангбэнда»</h1>
+
+<p>Русская версия игры Angband 3.0.5: путешествие по подземельям
+по мотивам книг Дж. Р. Р. Толкина. Игра работает в Терминале.</p>
+
+<p><b>Что будет установлено:</b></p>
+<ul>
+<li>программа <code>@BINDIR@/angband-ru</code>;</li>
+<li>файлы игры — в <code>@LIBDIR@</code>;</li>
+<li>описание игры <code>readme.txt</code>, история версий
+<code>history.txt</code>, лицензия <code>COPYING.eng</code> и скрипт
+удаления <code>uninstall.sh</code> — в <code>@DATADIR@</code>.</li>
+</ul>
+
+<p><b>Как запустить:</b> откройте Терминал и введите команду
+<code>angband-ru</code>.</p>
+
+<p><b>Кодировка терминала:</b> UTF-8 (так Терминал macOS настроен
+по умолчанию) или KOI8-R. Для KOI8-R выберите кодировку «Кириллица
+(KOI8-R)» в настройках профиля Терминала (Профили → Дополнительно) и
+запускайте игру так: <code>LC_ALL=ru_RU.KOI8-R angband-ru</code>.</p>
+
+<p><b>Сохранённые игры</b>, таблица рекордов и настройки хранятся у
+каждого пользователя в его папке <code>~/.angband/Angband-ru</code>.</p>
+
+<p><b>Удаление:</b> в Терминале выполните
+<code>sudo @DATADIR@/uninstall.sh</code>. Папка
+<code>~/.angband/Angband-ru</code> с сохранёнными играми при этом
+остаётся.</p>
+
+<p>Нужен Mac с процессором Apple (M1 и новее) и macOS @MIN_MACOS@ или
+новее.</p>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The distribution file of the macOS installer package, for productbuild
+  (task T8.2).  packaging/macos/build-pkg.sh replaces the words between
+  @ signs.  One component package, no choices; Apple silicon (arm64)
+  only, macOS @MIN_MACOS@ or newer, installed on the startup disk.
+-->
+<installer-gui-script minSpecVersion="2">
+    <title>Angband @VERSION@ (Провалы Ангбэнда)</title>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <license file="license.txt" mime-type="text/plain"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <allowed-os-versions>
+        <os-version min="@MIN_MACOS@"/>
+    </allowed-os-versions>
+    <pkg-ref id="@IDENTIFIER@"/>
+    <choices-outline>
+        <line choice="default">
+            <line choice="@IDENTIFIER@"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="@IDENTIFIER@" visible="false">
+        <pkg-ref id="@IDENTIFIER@"/>
+    </choice>
+    <pkg-ref id="@IDENTIFIER@" version="@VERSION@" onConclusion="none">angband-ru.pkg</pkg-ref>
+</installer-gui-script>
