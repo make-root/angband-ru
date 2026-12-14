@@ -619,6 +619,7 @@ unless `CC` is set) if the tree is not configured, and then `make`.
 | `graphics` | `-g` and the name `Пётр Ёжиков` typed in (`tests/keys/birth-yo.keys`), in both terminals: the name, the walls `▒` (line drawing characters of the terminal) |
 | `output-files` | on the reference savefile, `tests/keys/output-files.keys` with `tests/keys/output-files.prf` as `lib/user/Test.prf`: the character dump `Test.txt` (with the description of an artifact), the HTML screenshot `dump.html` (`charset=utf-8`), the eight dumps of settings into `Test.prf` (every block once, the lines of the player kept, the keymap of `ш` works) and the four spoiler files: all UTF-8 with Russian text, and byte for byte the same in both terminals |
 | `filenames` | `-uАрагорн` (in the character set of the terminal) and the file names `дамп.txt` and `снимок.html` typed in (`tests/keys/birth-aragorn.keys`): `lib/save/<uid>.Арагорн` and the files have UTF-8 names and contents; then the savefile loads with `lib/user/Арагорн.prf`, whose keymap works and whose last line is an error: `Не удалось понять 'Z:плохая строка'`, and loaded again with `=` `L`, `Не удалось загрузить 'Арагорн.prf'!` (`tests/keys/load-aragorn.keys`) |
+| `layout` | the keymaps of the Russian keyboard layout (task T7.1): first, without the game, `lib/pref/keys-ru.prf` maps every Russian letter in both keysets to what the Latin key of its place does there (its keymap in `lib/pref/pref.prf`, or the key itself), and `pref-gcu.prf` includes it; then, on the reference savefile, `tests/keys/layout.keys` in both terminals: Russian letters as commands of the original and of the roguelike keyset (`ш` the inventory, `я` a rod or a wand), `н` and `Н` as "yes" in `get_check()`, in the option menu and in the monster recall, the Latin keys as before, an inscription with Russian letters.  The screen after each step is checked with the lines `#=` and `#!` of the keys file (see "tests/keys/") |
 | `stderr` | the game on an empty `lib/` quits with `Не удалось открыть файл './lib/file/news.txt'` in the character set of the locale: UTF-8 (`--strict`), KOI8-R, and `?` for the letters in the C locale (`--encoding ascii --strict`) |
 | `asm` | only with `--asm`: `tests/compare-asm.sh` of commit `4d067c3` against `3ed5ef4`, in a clone in the work directory (see below) |
 | `linux` | `tests/linux/run.sh` with the command `tests/run-all.sh --no-linux` (and `--quick`, `--only` as given): the build and all the checks above in the container; its summary is shown under this line |
@@ -650,8 +651,8 @@ unless `CC` is set) if the tree is not configured, and then `make`.
   remake the autotools files) and runs the `tests/compare-asm.sh` of that
   commit against `3ed5ef4`.  Its result cannot change with later
   commits, so it is not run by default.
-- `--quick` leaves out `graphics`, `output-files` and `filenames` (here
-  and in the container).  `--only LIST` runs only the named checks
+- `--quick` leaves out `graphics`, `output-files`, `filenames` and
+  `layout` (here and in the container).  `--only LIST` runs only the named checks
   (`raw` needs `birth`).
 - If a check fails, the end of its log is printed at once.
 
@@ -661,11 +662,11 @@ unless `CC` is set) if the tree is not configured, and then `make`.
 | 1 | some check failed |
 | 2 | usage error, the game is not built (without `--build`), or the run was interrupted |
 
-A full run takes about 6.5 minutes on macOS (Apple silicon): 3 on the
-host (the longest checks are `output-files`, 70 s, and `filenames`, 60
-s) and 3 in the container (with the build there); `--no-linux` about
-3 minutes, `--quick` 1.5 minutes with the container and 40 seconds
-without.
+A full run takes about 8 minutes on macOS (Apple silicon): 4 on the
+host (the longest checks are `output-files`, 70 s, `filenames`, 60 s,
+and `layout`, 50 s) and 4 in the container (with the build there);
+`--no-linux` about 4 minutes, `--quick` 1.5 minutes with the container
+and 40 seconds without.
 
 ### tests/keys/
 
@@ -678,6 +679,14 @@ each with comments on every step:
 | `output-files.keys`, `output-files.prf` | the files that the game writes for the player, on the reference savefile; the pref file of the player before the run |
 | `birth-aragorn.keys` | a new character, the dump to `дамп.txt`, the screenshot to `снимок.html` |
 | `load-aragorn.keys` | the savefile of `-uАрагорн` with `Арагорн.prf` |
+| `layout.keys` | commands and answers typed in the Russian keyboard layout, on the reference savefile |
+
+In `layout.keys` a line `#= TEXT` or `#! TEXT` after a step says that
+the screen after that step has, or has not, `TEXT` on one of its lines.
+`ptyrun.py` skips them as comments; `tests/run-all.sh` (`check.py
+screens`) reads them and the `--screen-out` file of the run, where the
+screen after step N is the one taken before step N + 1 (or the final
+one).
 
 
 ## Sanitizers

@@ -3712,6 +3712,8 @@ s16b get_quantity(cptr prompt, int max)
  * The "prompt" should take the form "Query? "
  *
  * Note that "[y/n]" is appended to the prompt.
+ *
+ * The Russian letter on the key of 'y' means "yes" too (KEY_IS_YES()).
  */
 bool get_check(cptr prompt)
 {
@@ -3734,7 +3736,8 @@ bool get_check(cptr prompt)
 		ch = inkey();
 		if (quick_messages) break;
 		if (ch == ESCAPE) break;
-		if (strchr("YyNn", ch)) break;
+		if (KEY_IS_YES(ch)) break;
+		if ((ch == 'N') || (ch == 'n')) break;
 		bell("Неправильный ответ!");
 	}
 
@@ -3742,7 +3745,7 @@ bool get_check(cptr prompt)
 	prt("", 0, 0);
 
 	/* Normal negation */
-	if ((ch != 'Y') && (ch != 'y')) return (FALSE);
+	if (!KEY_IS_YES(ch)) return (FALSE);
 
 	/* Success */
 	return (TRUE);

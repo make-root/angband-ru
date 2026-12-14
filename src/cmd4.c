@@ -729,6 +729,7 @@ static void do_cmd_options_aux(int page, cptr info)
 			}
 
 			case 'y':
+			case KEY_RU_YES:
 			case '6':
 			{
 				op_ptr->opt[opt[k]] = TRUE;

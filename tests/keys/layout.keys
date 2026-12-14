@@ -1,0 +1,206 @@
+# Keys for tests/ptyrun.py: commands typed in the Russian keyboard
+# layout (task T7.1), on the reference savefile (tests/ref-save/501.Test:
+# a mage in the town, on the down staircase, with quick_messages on).
+#
+# Used by tests/run-all.sh, check "layout": game arguments -mgcu -uTest,
+# in a UTF-8 and in a KOI8-R terminal, on a copy of lib/ with the
+# savefile as lib/save/<uid>.Test.  The Russian letters are typed in the
+# character set of the terminal, as a real keyboard would send them.
+#
+# - The keymaps of lib/pref/keys-ru.prf: each letter does what the Latin
+#   key of the same place does, in the original keyset and, after the
+#   option rogue_like_commands is turned on, in the roguelike one, where
+#   some letters do other things (я is z, which is "aim a wand" there).
+# - The Russian letter on the key of y ("н", "Н") is "yes" in get_check()
+#   (the suicide command Q asks; Escape at the next prompt, the "@", keeps
+#   the character alive), in the option menu and in the prompt of the
+#   monster recall; "т" (the key of n) is not.
+# - The Latin keys work as before.
+# - Text typed at a prompt (an inscription) keeps its Russian letters.
+#
+# The lines "#= TEXT" and "#! TEXT" after a step are for the check, not
+# for ptyrun.py (they are comments): the screen after that step (the
+# screen before the next step in the --screen-out file) must, or must
+# not, have TEXT on one of its lines.
+
+# Splash screen: any key; the savefile loads.
+\p{3}\s
+#= Вы можете выучить 1 заклинание.
+
+# ---- The original keyset ----
+
+# ш is i: the inventory; i itself as before.
+ш
+#= (Инвентарь) Команда:
+\e
+#! (Инвентарь)
+i
+#= (Инвентарь) Команда:
+\e
+
+# Ш is I: inspect an item.
+Ш
+#= Исследовать какой предмет?
+\e
+
+# к is r: read a scroll.
+к
+#= Прочитать какой свиток?
+\e
+
+# д is l: look.
+д
+#= Вы видите под собой: лестница вниз
+\e
+
+# ж is ;: walk (asks for a direction).
+ж
+#= Направление (Escape для отмены)?
+\e
+
+# я is z: zap a rod; ф is a: aim a wand.
+я
+#= У вас нет жезлов.
+ф
+#= У вас нет палочек.
+
+# Х is {: inscribe; Ж is :, notes; Э is ", a pref line.
+Х
+#= Надписать какой предмет?
+\e
+Ж
+#= Заметки:
+\e
+Э
+#= Pref:
+\e
+
+# ---- Questions: get_check() ----
+
+# Q (suicide) asks "[y/n]": н is yes, so the game asks for "@";
+# Escape there keeps the character.
+Q
+#= Действительно покончить с собой? [y/n]
+н
+#= Пожалуйста, введите знак '@' для подтверждения:
+\e
+#! введите знак '@'
+
+# Й is Q; Н is yes too.
+Й
+#= Действительно покончить с собой? [y/n]
+Н
+#= Пожалуйста, введите знак '@' для подтверждения:
+\e
+
+# y and Y as before.
+Q
+y
+#= Пожалуйста, введите знак '@' для подтверждения:
+\e
+Q
+Y
+#= Пожалуйста, введите знак '@' для подтверждения:
+\e
+
+# n is no, and so is т (the key of n): no "@" prompt.
+Q
+n
+#! введите знак '@'
+#! покончить с собой
+Q
+т
+#! введите знак '@'
+#! покончить с собой
+\e
+
+# ---- The option menu: н sets an option ----
+
+# Options (=), 1: the interface options, the first is
+# rogue_like_commands.  н: yes.  Escape twice: back to the game, now
+# with the roguelike keyset.
+=
+1
+#= Команды Rogue                                   : нет  (rogue_like_commands)
+н
+#= Команды Rogue                                   : да   (rogue_like_commands)
+\e
+\e
+
+# ---- The roguelike keyset ----
+
+# ш is i: the inventory, as in the original keyset.
+ш
+#= (Инвентарь) Команда:
+\e
+
+# я is z: aim a wand here; ф is a: zap a rod.
+я
+#= У вас нет палочек.
+ф
+#= У вас нет жезлов.
+
+# ч is x: look; and x itself.
+ч
+#= Вы видите под собой: лестница вниз
+\e
+x
+#= Вы видите под собой: лестница вниз
+\e
+
+# б is ,: run (asks for a direction).
+б
+#= Направление (Escape для отмены)?
+\e
+
+# Е is T: take off.
+Е
+#= Вам нечего снимать с себя.
+
+# Options again: р is h, a direction (4) in the roguelike keyset, which
+# the option menu takes for "no" (target_dir() reads the keymap): back to
+# the original keyset.
+=
+1
+#= Команды Rogue                                   : да   (rogue_like_commands)
+р
+#= Команды Rogue                                   : нет  (rogue_like_commands)
+\e
+\e
+
+# ---- The original keyset again ----
+
+# д is l, look, again (in the roguelike keyset it would walk).
+д
+#= Вы видите под собой: лестница вниз
+\e
+
+# ---- The monster recall: "(k/p/y/n)" ----
+
+# /, Ctrl-A: all the known monsters; н is y: show them.
+/
+^a
+#= Просмотреть детали? (k/p/y/n):
+н
+#= [(r)подробнее, ESC]
+\e
+\e
+\e
+
+# ---- Text typed at a prompt ----
+
+# Inscribe ({) the book (a).  The message "-далее-" takes a key (a
+# space), then the inscription: Russian letters, among them those of i
+# and y, stay letters.  The inventory shows it.
+{
+a
+#= -далее-
+\s
+ш н Ё\r
+i
+#= {ш н Ё}
+\e
+
+# Save and quit (Ctrl-X), Escape at "Нажмите Return (или Escape).".
+^x
+\p{2}\e

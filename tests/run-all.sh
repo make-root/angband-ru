@@ -25,6 +25,9 @@
 #                   and spoilers: UTF-8, the same in both terminals
 #   filenames       -uАрагорн, "дамп.txt", "снимок.html", Арагорн.prf:
 #                   UTF-8 file names, in both terminals
+#   layout          the keymaps of the Russian keyboard layout
+#                   (lib/pref/keys-ru.prf): ш is i, н is yes ..., in
+#                   both keysets and both terminals
 #   stderr          the error message without lib/ comes in the
 #                   character set of the locale (UTF-8, KOI8-R, C)
 #   asm             tests/compare-asm.sh of commit 4d067c3 against
@@ -67,9 +70,9 @@ ASM_NEW=4d067c3
 ASM_OLD=3ed5ef4
 
 ALL_CHECKS="source-chars roundtrip recode-history unit birth raw savefile
-graphics output-files filenames stderr asm linux"
+graphics output-files filenames layout stderr asm linux"
 # Checks that --quick leaves out (the long scenarios).
-QUICK_SKIP="graphics output-files filenames"
+QUICK_SKIP="graphics output-files filenames layout"
 
 usage() {
 	cat <<'EOF'
@@ -84,7 +87,7 @@ the game writes, and the same in the Linux container.
                  macOS, unless CC is set) if the tree is not configured,
                  then make
   --quick        leave out the long scenarios (graphics, output-files,
-                 filenames), here and in the container
+                 filenames, layout), here and in the container
   --no-linux     do not run the checks in the Linux container
   --asm          also compare the assembly code of commit 4d067c3 with
                  that of 3ed5ef4 (task T1.2; about a minute)
@@ -94,7 +97,7 @@ the game writes, and the same in the Linux container.
   -h, --help     show this help
 
 Checks: source-chars roundtrip recode-history unit birth raw savefile
-graphics output-files filenames stderr asm linux
+graphics output-files filenames layout stderr asm linux
 
 Exit status: 0 if every check is ok or skipped, 1 if some check failed,
 2 on a usage error, if the game is not built, or if interrupted.
@@ -452,6 +455,91 @@ def cmd_names(args):
             bad('%s: missing in %s' % (name, d))
 
 
+# The Russian keyboard layout: the letters and the Latin characters of the
+# same keys, without and with Shift.
+LAYOUT = list(zip('йцукенгшщзхъфывапролджэячсмитьбюё'
+                  'ЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮЁ',
+                  "qwertyuiop[]asdfghjkl;'zxcvbnm,.`"
+                  'QWERTYUIOP{}ASDFGHJKL:"ZXCVBNM<>~'))
+
+
+def prf_keymaps(path):
+    """The keymaps of a pref file: (mode, key) -> action, as written."""
+    maps, act = {}, None
+    with open(path, encoding='utf-8') as f:
+        for line in f:
+            line = line.rstrip('\n')
+            if line.startswith('A:'):
+                act = line[2:]
+            elif line.startswith('C:'):
+                mode, key = line[2:].split(':', 1)
+                if (int(mode), key) in maps:
+                    bad('%s: %s twice' % (path, line))
+                maps[(int(mode), key)] = act
+    return maps
+
+
+def cmd_keymaps(top):
+    """lib/pref/keys-ru.prf maps every Russian letter, in both keysets,
+    to what the Latin key does there (its keymap in pref.prf, or the key
+    itself; ` is Escape), and pref-gcu.prf includes it."""
+    pref = os.path.join(top, 'lib', 'pref')
+    base = prf_keymaps(os.path.join(pref, 'pref.prf'))
+    ru = prf_keymaps(os.path.join(pref, 'keys-ru.prf'))
+    want = {}
+    for mode in (0, 1):
+        for r, l in LAYOUT:
+            want[(mode, r)] = base.get((mode, l), '\\e' if l == '`' else l)
+    for k in sorted(set(want) | set(ru)):
+        if ru.get(k) != want.get(k):
+            bad('keys-ru.prf: C:%d:%s is %r, expected %r'
+                % (k[0], k[1], ru.get(k), want.get(k)))
+    with open(os.path.join(pref, 'pref-gcu.prf'), encoding='utf-8') as f:
+        if '%:keys-ru.prf' not in f.read().split('\n'):
+            bad('pref-gcu.prf does not include keys-ru.prf')
+    latin = dict(LAYOUT)
+    print('keymaps: keys-ru.prf has %d keymaps: %d letters in 2 keysets, '
+          '%d actions from the keymaps of pref.prf'
+          % (len(ru), len(LAYOUT),
+             sum(1 for m, r in want if (m, latin[r]) in base)))
+
+
+def cmd_screens(keys, screens):
+    """The lines "#= TEXT" and "#! TEXT" of a keys file: the screen after
+    the step before them has (or has not) TEXT on a line.  The screens are
+    those of ptyrun.py --screen-out, taken before every step: the screen
+    after step N is the one before step N + 1, or the final one."""
+    expect, step = [], 0
+    with open(keys, encoding='utf-8') as f:
+        for n, line in enumerate(f, 1):
+            s = line.strip()
+            m = re.match(r'#([=!]) (.*)$', s)
+            if m:
+                expect.append((step, n, m.group(1), m.group(2)))
+            elif s and not s.startswith('#'):
+                step += 1
+    shots, cur, last = {}, None, None
+    with open(screens, encoding='utf-8') as f:
+        text = f.read()
+    for part in re.split(r'^(=== .* ===)\n', text, flags=re.M)[1:]:
+        m = re.match(r'=== (?:before step (\d+),|final screen)', part)
+        if m:
+            cur = int(m.group(1)) - 1 if m.group(1) else step
+            continue
+        if part != '(screen unchanged)\n':
+            last = part.split('\n')
+        shots[cur] = last
+    for st, n, kind, want in expect:
+        lines = shots.get(st)
+        if lines is None:
+            bad('%s:%d: no screen after step %d' % (keys, n, st))
+        elif (kind == '=') != any(want in l for l in lines):
+            bad('%s:%d: the screen after step %d %s %r'
+                % (keys, n, st, 'has no' if kind == '=' else 'has', want))
+    print('  screens: %d steps, %d expectations checked'
+          % (step, len(expect)))
+
+
 def main():
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == 'chars':
@@ -466,6 +554,10 @@ def main():
         cmd_prf(args[0], args[1])
     elif cmd == 'names':
         cmd_names(args)
+    elif cmd == 'keymaps':
+        cmd_keymaps(args[0])
+    elif cmd == 'screens':
+        cmd_screens(args[0], args[1])
     else:
         sys.exit('check.py: unknown command ' + cmd)
     if problems:
@@ -734,6 +826,23 @@ filenames_one() {
 check_filenames() {
 	need_game || return 77
 	both filenames_one
+}
+
+layout_one() {
+	# shellcheck disable=SC2046
+	ptyrun "$1" $(term "$1") --lib "$CDIR/lib" \
+		--keys-file tests/keys/layout.keys \
+		--expect '(Инвентарь)' --expect '{ш н Ё}' \
+		--expect 'Сохранение... сделано.' -- -mgcu -uTest || return 1
+	echo "$1 terminal:"
+	pycheck screens tests/keys/layout.keys "$CDIR/$1.screens"
+}
+
+check_layout() {
+	pycheck keymaps "$top" || return 1
+	need_game || return 77
+	lib_with_save "$CDIR/lib" || return 1
+	both layout_one
 }
 
 stderr_one() {

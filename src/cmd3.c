@@ -1376,6 +1376,9 @@ void do_cmd_query_symbol(void)
 	/* Restore */
 	prt(buf, 0, 0);
 
+	/* The Russian letter on the key of 'y' ('Y' is not "yes" here) */
+	if (query == KEY_RU_YES) query = 'y';
+
 
 	/* Sort by kills (and level) */
 	if (query == 'k')

@@ -25,6 +25,7 @@ angband_files = \
   graf-win.prf \
   graf-x11.prf \
   graf-xxx.prf \
+  keys-ru.prf \
   message.prf \
   pref.prf \
   pref-acn.prf \

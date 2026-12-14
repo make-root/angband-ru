@@ -1,0 +1,344 @@
+# File: keys-ru.prf
+
+#
+# Keymaps for the Russian keyboard layout (JCUKEN), so that the commands
+# can be typed without switching the keyboard to Latin.  "pref-gcu.prf"
+# includes this file.
+#
+# In the Russian layout a key gives a Russian letter, not the Latin
+# letter of the key, and the game has no command for it.  So here every
+# Russian letter is mapped to the Latin character of its key: "ш" is
+# "i", "Ш" is "I", "ж" is ";", "Ж" is ":", "б" is ",", "Б" is "<", and
+# so on.  The letters are on the same keys in the standard Russian
+# layout and in both Russian layouts of macOS, "Russian - PC" and
+# "Russian".  "ё" is the key of "`" (Escape) and "Ё" that of "~", as in
+# the standard layout; in "Russian" of macOS they are on the key of "\".
+#
+# Each letter does in each keyset what the Latin character does there:
+# if "pref.prf" maps the Latin key (for example "h" to ";4" in the
+# roguelike keyset), the letter gets the same action, so that it is a
+# direction in the direction prompts too.
+#
+# Limits:
+# - Keymaps work only where the game reads a command, not where it asks
+#   for an item, a menu choice or text: there Russian letters stay
+#   letters (names, inscriptions).
+# - Only the Russian letters can be mapped.  The digits and signs of the
+#   Russian layout are the ASCII characters that a Latin keyboard sends
+#   too, and keep their meaning: Shift-4 is ";" in "Russian - PC", and
+#   ";" is ";" for the game.  @ # $ ^ & need the Latin layout.
+# - A keymap of your own for a Latin key does not change the Russian
+#   letter of that key.
+#
+# To turn these keymaps off, remove the line "%:keys-ru.prf" at the end
+# of "pref-gcu.prf".  To change one, map the letter again in your own
+# pref file ("user.prf" or "<name>.prf" in ~/.angband/Angband), which
+# the game reads after this one, or with the command "@".
+#
+# The "yes" of the questions is not a keymap: the game itself takes "н"
+# and "Н" (the letter of the key "y") for "yes" ("src/defines.h").
+#
+# This file is UTF-8, like every pref file; the game reads the letters as
+# KOI8-R bytes.  See "lib/help/command.txt" and "src/files.c" for the
+# format of the lines.
+#
+
+##### Original Keyset Mappings #####
+
+# The top row: й=q ц=w у=e к=r е=t н=y г=u ш=i щ=o з=p х=[ ъ=]
+A:q
+C:0:й
+A:w
+C:0:ц
+A:e
+C:0:у
+A:r
+C:0:к
+A:t
+C:0:е
+A:y
+C:0:н
+A:u
+C:0:г
+A:i
+C:0:ш
+A:o
+C:0:щ
+A:p
+C:0:з
+A:[
+C:0:х
+A:]
+C:0:ъ
+
+# The top row, with Shift: Й=Q Ц=W У=E К=R Е=T Н=Y Г=U Ш=I Щ=O З=P Х={ Ъ=}
+A:Q
+C:0:Й
+A:W
+C:0:Ц
+A:E
+C:0:У
+A:R
+C:0:К
+A:T
+C:0:Е
+A:Y
+C:0:Н
+A:U
+C:0:Г
+A:I
+C:0:Ш
+A:O
+C:0:Щ
+A:P
+C:0:З
+A:{
+C:0:Х
+A:}
+C:0:Ъ
+
+# The middle row: ф=a ы=s в=d а=f п=g р=h о=j л=k д=l ж=; э='
+A:a
+C:0:ф
+A:s
+C:0:ы
+A:d
+C:0:в
+A:f
+C:0:а
+A:g
+C:0:п
+A:h
+C:0:р
+A:j
+C:0:о
+A:k
+C:0:л
+A:l
+C:0:д
+A:;
+C:0:ж
+A:'
+C:0:э
+
+# The middle row, with Shift: Ф=A Ы=S В=D А=F П=G Р=H О=J Л=K Д=L Ж=: Э="
+A:A
+C:0:Ф
+A:S
+C:0:Ы
+A:D
+C:0:В
+A:F
+C:0:А
+A:G
+C:0:П
+A:H
+C:0:Р
+A:J
+C:0:О
+A:K
+C:0:Л
+A:L
+C:0:Д
+A::
+C:0:Ж
+A:"
+C:0:Э
+
+# The bottom row: я=z ч=x с=c м=v и=b т=n ь=m б=, ю=.
+A:z
+C:0:я
+A:x
+C:0:ч
+A:c
+C:0:с
+A:v
+C:0:м
+A:b
+C:0:и
+A:^V
+C:0:т
+A:m
+C:0:ь
+A:,
+C:0:б
+A:.
+C:0:ю
+
+# The bottom row, with Shift: Я=Z Ч=X С=C М=V И=B Т=N Ь=M Б=< Ю=>
+A:Z
+C:0:Я
+A:w0
+C:0:Ч
+A:C
+C:0:С
+A:V
+C:0:М
+A:B
+C:0:И
+A:N
+C:0:Т
+A:M
+C:0:Ь
+A:<
+C:0:Б
+A:>
+C:0:Ю
+
+# The key left of 1: ё=`
+A:\e
+C:0:ё
+
+# The key left of 1, with Shift: Ё=~
+A:~
+C:0:Ё
+
+##### Roguelike Keyset Mappings #####
+
+# The top row: й=q ц=w у=e к=r е=t н=y г=u ш=i щ=o з=p х=[ ъ=]
+A:q
+C:1:й
+A:w
+C:1:ц
+A:e
+C:1:у
+A:r
+C:1:к
+A:f
+C:1:е
+A:;7
+C:1:н
+A:;9
+C:1:г
+A:i
+C:1:ш
+A:o
+C:1:щ
+A:p
+C:1:з
+A:[
+C:1:х
+A:]
+C:1:ъ
+
+# The top row, with Shift: Й=Q Ц=W У=E К=R Е=T Н=Y Г=U Ш=I Щ=O З=P Х={ Ъ=}
+A:Q
+C:1:Й
+A:L
+C:1:Ц
+A:E
+C:1:У
+A:R
+C:1:К
+A:t
+C:1:Е
+A:.7
+C:1:Н
+A:.9
+C:1:Г
+A:I
+C:1:Ш
+A:O
+C:1:Щ
+A:b
+C:1:З
+A:{
+C:1:Х
+A:}
+C:1:Ъ
+
+# The middle row: ф=a ы=s в=d а=f п=g р=h о=j л=k д=l ж=; э='
+A:z
+C:1:ф
+A:s
+C:1:ы
+A:d
+C:1:в
+A:B
+C:1:а
+A:g
+C:1:п
+A:;4
+C:1:р
+A:;2
+C:1:о
+A:;8
+C:1:л
+A:;6
+C:1:д
+A:;
+C:1:ж
+A:^V
+C:1:э
+
+# The middle row, with Shift: Ф=A Ы=S В=D А=F П=G Р=H О=J Л=K Д=L Ж=: Э="
+A:A
+C:1:Ф
+A:j
+C:1:Ы
+A:D
+C:1:В
+A:F
+C:1:А
+A:G
+C:1:П
+A:.4
+C:1:Р
+A:.2
+C:1:О
+A:.8
+C:1:Л
+A:.6
+C:1:Д
+A::
+C:1:Ж
+A:"
+C:1:Э
+
+# The bottom row: я=z ч=x с=c м=v и=b т=n ь=m б=, ю=.
+A:a
+C:1:я
+A:l
+C:1:ч
+A:c
+C:1:с
+A:v
+C:1:м
+A:;1
+C:1:и
+A:;3
+C:1:т
+A:m
+C:1:ь
+A:.
+C:1:б
+A:,
+C:1:ю
+
+# The bottom row, with Shift: Я=Z Ч=X С=C М=V И=B Т=N Ь=M Б=< Ю=>
+A:u
+C:1:Я
+A:w0
+C:1:Ч
+A:C
+C:1:С
+A:V
+C:1:М
+A:.1
+C:1:И
+A:.3
+C:1:Т
+A:M
+C:1:Ь
+A:<
+C:1:Б
+A:>
+C:1:Ю
+
+# The key left of 1: ё=`
+A:\e
+C:1:ё
+
+# The key left of 1, with Shift: Ё=~
+A:~
+C:1:Ё

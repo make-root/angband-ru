@@ -683,6 +683,24 @@
 #define KEYMAP_MODE_ROGUE	1
 
 
+/*
+ * The Russian keyboard layout: the letter on the key of 'y' (EN) answers
+ * "yes" too, wherever a question takes 'y' or 'Y' for "yes".  These are
+ * its KOI8-R bytes: 0xCE small en, 0xEE capital en.  The commands of that
+ * layout are keymaps of "lib/pref/keys-ru.prf".
+ */
+#define KEY_RU_YES	((char)0xCE)
+#define KEY_RU_YES_CAP	((char)0xEE)
+
+/*
+ * Whether the key c means "yes": 'y', 'Y' or the Russian letter of that
+ * key.
+ */
+#define KEY_IS_YES(c) \
+	(((c) == 'y') || ((c) == 'Y') || \
+	 ((c) == KEY_RU_YES) || ((c) == KEY_RU_YES_CAP))
+
+
 /*** Feature Indexes (see "lib/edit/feature.txt") ***/
 
 /* Nothing */

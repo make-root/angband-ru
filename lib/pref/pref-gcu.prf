@@ -7,6 +7,9 @@
 # recognized by Angband.  This will also make the "escape" key take a
 # few seconds to recognize, so you may want to use the "`" key instead.
 #
+# At the end it includes "keys-ru.prf", the keymaps for the Russian
+# keyboard layout.
+#
 
 
 ### VT100 Keypad ###
@@ -68,3 +71,9 @@ P:\eOR
 A:\e
 P:\eOS
 
+
+### Russian keyboard layout ###
+
+# Keymaps for the Russian letters, so that the commands work in the
+# Russian layout too.  Remove this line to turn them off.
+%:keys-ru.prf

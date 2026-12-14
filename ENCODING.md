@@ -193,6 +193,23 @@ the game in its character set.
   KOI8-R one, `?` for the letters in the C locale.
 
 
+## The Russian keyboard layout
+
+A key of the Russian layout comes as the KOI8-R byte of its letter
+(the keyboard in "Where text is converted"), which is no command.  So
+`lib/pref/keys-ru.prf`, which `lib/pref/pref-gcu.prf` includes, maps
+every Russian letter (`C:0:ш`, `C:1:ш` ...) to what the Latin key of the
+same place does in each keyset: the key itself, or its keymap from
+`lib/pref/pref.prf`.  Keymaps apply only in `request_command()` and to
+the directions of `target_dir()`, so text typed at a prompt keeps its
+letters.  The questions that take `y` for "yes" (`get_check()` in
+`src/util.c`, the option menu in `src/cmd4.c`, the monster recall in
+`src/cmd3.c`) also take the letter of that key, `н` (and `Н` where `Y`
+is "yes" too): `KEY_IS_YES()`, `KEY_RU_YES` and `KEY_RU_YES_CAP` in
+`src/defines.h`, written as the bytes `0xCE` and `0xEE`.  The check
+`layout` of `tests/run-all.sh` tests both.
+
+
 ## Rules for the C sources
 
 The C sources are UTF-8 and are compiled with
