@@ -1080,3 +1080,40 @@ int koi8_from_locale_wchar(const wchar_t *table, wchar_t w)
 	/* Not a character of KOI8-R */
 	return (-1);
 }
+
+
+/*
+ * fputs() in the character set of the locale
+ */
+int koi8_locale_fputs(cptr s, FILE *fp)
+{
+	wchar_t table[KOI8_WCHARS];
+	const byte *p = (const byte *)s;
+
+	/* The wide characters of the bytes in the locale */
+	(void)koi8_locale_wchars(table);
+
+	for (; *p; p++)
+	{
+		char buf[MB_LEN_MAX];
+		int n;
+
+		/* ASCII as it is */
+		if (*p < 0x80)
+		{
+			if (putc(*p, fp) == EOF) return (EOF);
+			continue;
+		}
+
+		/* The bytes of its wide character (paranoia: or its replacement) */
+		if (!wchar_to_bytes(table[*p], buf, &n))
+		{
+			buf[0] = (char)koi8_to_ascii(*p);
+			n = 1;
+		}
+
+		if (fwrite(buf, 1, (size_t)n, fp) != (size_t)n) return (EOF);
+	}
+
+	return (0);
+}

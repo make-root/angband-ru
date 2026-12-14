@@ -942,10 +942,17 @@ bool script_do_file(cptr filename)
 			lua_call(L, 1, 0);
 		}
 
-		/* No _ALERT: print the message, and remove both */
+		/*
+		 * No _ALERT: print the message, and remove both.  The message is
+		 * in KOI8-R, like the text of the script: write it in the
+		 * character set of the terminal.
+		 */
 		else
 		{
-			fprintf(stderr, "%s\n", lua_tostring(L, -2));
+			cptr msg = lua_tostring(L, -2);
+
+			(void)koi8_locale_fputs(msg ? msg : "(null)", stderr);
+			(void)fputc('\n', stderr);
 			lua_pop(L, 2);
 		}
 	}

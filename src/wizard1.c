@@ -10,12 +10,18 @@
 
 #include "angband.h"
 
+#include "z-koi8.h"
+
 
 #ifdef ALLOW_SPOILERS
 
 
 /*
  * The spoiler file being created
+ *
+ * It is written in UTF-8: with text_fprintf() and text_fputc() of
+ * z-koi8.c here, and through text_out_to_file() of util.c, which writes
+ * with text_fputc() too.
  */
 static FILE *fff = NULL;
 
@@ -25,7 +31,7 @@ static FILE *fff = NULL;
  */
 static void spoiler_out_n_chars(int n, char c)
 {
-	while (--n >= 0) fputc(c, fff);
+	while (--n >= 0) (void)text_fputc(c, fff);
 }
 
 /*
@@ -250,11 +256,11 @@ static void spoil_obj_desc(cptr fname)
 
 
 	/* Header */
-	fprintf(fff, "Файл спойлера -- Основные предметы (%s)\n\n\n", VERSION_STRING);
+	text_fprintf(fff, "Файл спойлера -- Основные предметы (%s)\n\n\n", VERSION_STRING);
 
 	/* More Header */
-	fprintf(fff, format, "Описание   ", "Ур/Бр ", "Вес", "Ур.", "Цена");
-	fprintf(fff, format, "----------------------------------------",
+	text_fprintf(fff, format, "Описание   ", "Ур/Бр ", "Вес", "Ур.", "Цена");
+	text_fprintf(fff, format, "----------------------------------------",
 	        "------", "---", "---", "----");
 
 	/* List the groups */
@@ -299,7 +305,7 @@ static void spoil_obj_desc(cptr fname)
 				kind_info(buf, dam, wgt, &e, &v, who[s]);
 
 				/* Dump it */
-				fprintf(fff, "  %-51s%7s%6s%4d%9ld\n",
+				text_fprintf(fff, "  %-51s%7s%6s%4d%9ld\n",
 				        buf, dam, wgt, e, (long)(v));
 			}
 
@@ -310,7 +316,7 @@ static void spoil_obj_desc(cptr fname)
 			if (!group_item[i].tval) break;
 
 			/* Start a new set */
-			fprintf(fff, "\n\n%s\n\n", group_item[i].name);
+			text_fprintf(fff, "\n\n%s\n\n", group_item[i].name);
 		}
 
 		/* Get legal item types */
@@ -567,14 +573,14 @@ static void spoil_mon_desc(cptr fname)
 	}
 
 	/* Dump the header */
-	fprintf(fff, "Спойлер монстров для %s версия %s\n",
+	text_fprintf(fff, "Спойлер монстров для %s версия %s\n",
 	        VERSION_NAME, VERSION_STRING);
-	fprintf(fff, "------------------------------------------\n\n");
+	text_fprintf(fff, "------------------------------------------\n\n");
 
 	/* Dump the header */
-	fprintf(fff, "%-40.40s%4s%4s%6s%8s%4s  %11.11s\n",
+	text_fprintf(fff, "%-40.40s%4s%4s%6s%8s%4s  %11.11s\n",
 	        "Назв", "Ур.", "Ред", "Ско", "Зд", "Бр", "Картинка");
-	fprintf(fff, "%-40.40s%4s%4s%6s%8s%4s  %11.11s\n",
+	text_fprintf(fff, "%-40.40s%4s%4s%6s%8s%4s  %11.11s\n",
 	        "----", "---", "---", "---", "--", "--", "--------");
 
 	/* Allocate the "who" array */
@@ -658,12 +664,12 @@ static void spoil_mon_desc(cptr fname)
 		strnfmt(exp, sizeof(exp), "%s '%c'", attr_to_text(r_ptr->d_attr), r_ptr->d_char);
 
 		/* Dump the info */
-		fprintf(fff, "%-40.40s%4s%4s%6s%8s%4s  %11.11s\n",
+		text_fprintf(fff, "%-40.40s%4s%4s%6s%8s%4s  %11.11s\n",
 		        nam, lev, rar, spd, hp, ac, exp);
 	}
 
 	/* End it */
-	fprintf(fff, "\n");
+	text_fprintf(fff, "\n");
 
 	/* Free the "who" array */
 	FREE(who);

@@ -4,8 +4,9 @@
  * KOI8-R and Unicode: the tables, conversion of strings between KOI8-R
  * and UTF-8, the lines of the text files, writing text files in UTF-8,
  * the character classes and case of KOI8-R, whether the character set of
- * the locale has the Russian letters, and the wide characters that show
- * KOI8-R text on the terminal.
+ * the locale has the Russian letters, the wide characters that show
+ * KOI8-R text on the terminal, and messages to the terminal in the
+ * character set of the locale.
  *
  * The game keeps its text in KOI8-R: one byte is one letter and one
  * cell of the screen.  Text comes in and goes out as UTF-8 (the files
@@ -383,6 +384,36 @@ extern int koi8_locale_wchars(wchar_t *table);
  * table[c]) is c.
  */
 extern int koi8_from_locale_wchar(const wchar_t *table, wchar_t w);
+
+
+/**** Messages to the terminal ****/
+
+/*
+ * fputs(s, fp) in the character set of the current locale (LC_CTYPE),
+ * that of the terminal: s is the game's text in KOI8-R, and fp is a
+ * stream that goes to the terminal, as stderr does with the messages of
+ * plog() and quit() (z-util.c).  It writes in the locale, not in UTF-8,
+ * so that a KOI8-R terminal shows the message too.
+ *
+ * - ASCII, 0x00-0x7F, is written as it is, the newlines and the tabs
+ *   among it.
+ * - Every other byte is written as the bytes (wctomb()) of its wide
+ *   character in the table of koi8_locale_wchars(): its own character,
+ *   if the character set has it and it is printable, or else its ASCII
+ *   replacement, koi8_to_ascii().  So in a UTF-8 locale the message is
+ *   UTF-8, in a KOI8-R one KOI8-R, in a CP1251 one CP1251; in a locale
+ *   without Russian letters (C, POSIX) every letter is '?', and the
+ *   rest of the message, the ASCII text and the numbers, is still read.
+ *   This works in any locale: it is the C locale if setlocale() has not
+ *   been called yet.
+ *
+ * The table is made anew for every call (messages are few), on the
+ * stack: nothing is got with malloc() here, so this may report that
+ * there is no memory.  (Where wchar_t is not Unicode, the table needs
+ * iconv_open(); if that fails, the letters are written as '?'.)
+ * Return a non-negative value, or EOF if writing failed.
+ */
+extern int koi8_locale_fputs(cptr s, FILE *fp);
 
 
 #endif /* INCLUDED_Z_KOI8_H */

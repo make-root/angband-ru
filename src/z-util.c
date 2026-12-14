@@ -189,6 +189,12 @@ void (*plog_aux)(cptr) = NULL;
 /*
  * Print (or log) a "warning" message (ala "perror()")
  * Note the use of the (optional) "plog_aux" hook.
+ *
+ * On stderr the message, the game's text in KOI8-R, is written in the
+ * character set of the locale, that of the terminal (koi8_locale_fputs()):
+ * UTF-8, KOI8-R or another, with '?' for the Russian letters in a locale
+ * without them.  The program name comes from the system and is written
+ * as it is.
  */
 void plog(cptr str)
 {
@@ -196,7 +202,12 @@ void plog(cptr str)
 	if (plog_aux) (*plog_aux)(str);
 
 	/* Just do a labeled fprintf to stderr */
-	else (void)(fprintf(stderr, "%s: %s\n", argv0 ? argv0 : "?", str));
+	else
+	{
+		(void)fprintf(stderr, "%s: ", argv0 ? argv0 : "?");
+		(void)koi8_locale_fputs(str, stderr);
+		(void)fputc('\n', stderr);
+	}
 }
 
 

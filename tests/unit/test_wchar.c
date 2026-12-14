@@ -21,6 +21,17 @@
  *   replacement; the Russian letters are never replaced in a Cyrillic
  *   locale; the number of replacements; koi8_from_locale_wchar() back.
  *   For each locale the test prints what it found.
+ * - koi8_locale_fputs(), which writes the messages of plog() and quit()
+ *   to stderr in the character set of the locale: first in the locale
+ *   of a program that has not called setlocale() (C), then in each
+ *   locale of locales[] that the system has.  Every byte 0x01-0xFF:
+ *   ASCII as it is, every other byte as the bytes of its wide character
+ *   in the table of koi8_locale_wchars(), or its ASCII replacement; the
+ *   Russian letters as UTF-8, KOI8-R or CP1251 in those locales, as '?'
+ *   in the locales without them.  A whole message, with its newline and
+ *   tab, against the bytes written out here.  The result on an error.
+ *   The functions write the file OUT_FILE in the current directory
+ *   (tests/unit/run.sh runs the program in its temporary directory).
  */
 
 /* wcwidth() of glibc, as in src/z-koi8.c */
@@ -36,6 +47,10 @@
 #include <iconv.h>
 
 #include "z-koi8.h"
+
+
+/* The file that koi8_locale_fputs() writes */
+#define OUT_FILE	"test_wchar.out"
 
 
 /**** A small test framework (as in test_koi8.c) ****/
@@ -503,6 +518,219 @@ static void test_locales(void)
 }
 
 
+/**** koi8_locale_fputs() ****/
+
+/* The most bytes that the tests read back */
+#define OUT_MAX	2048
+
+/*
+ * Write the KOI8-R string s with koi8_locale_fputs() into OUT_FILE, and
+ * read the file back into buf, which has room for OUT_MAX bytes.  Return
+ * the number of bytes, or -1 if koi8_locale_fputs() failed or the file
+ * cannot be read.
+ */
+static long fputs_locale(const char *s, char *buf)
+{
+	FILE *fp = fopen(OUT_FILE, "wb");
+	long len;
+	int r;
+
+	if (!fp)
+	{
+		printf("test_wchar: cannot open %s for writing\n", OUT_FILE);
+		exit(2);
+	}
+
+	r = koi8_locale_fputs(s, fp);
+	if (fclose(fp) || (r < 0)) return (-1);
+
+	fp = fopen(OUT_FILE, "rb");
+	if (!fp) return (-1);
+
+	len = (long)fread(buf, 1, OUT_MAX, fp);
+	if (ferror(fp) || (getc(fp) != EOF)) len = -1;
+
+	fclose(fp);
+
+	return (len);
+}
+
+/*
+ * A message in KOI8-R ("Ne udalos' otkryt' fajl ... Konec."), and its
+ * bytes in UTF-8, in CP1251, and in a locale without the Russian letters
+ */
+static const char msg_koi8[] =
+	"\xEE\xC5 \xD5\xC4\xC1\xCC\xCF\xD3\xD8 \xCF\xD4\xCB\xD2\xD9\xD4\xD8 "
+	"\xC6\xC1\xCA\xCC './lib/file/news.txt'!\n\t\xEB\xCF\xCE\xC5\xC3.";
+static const char msg_utf8[] =
+	"\xD0\x9D\xD0\xB5 \xD1\x83\xD0\xB4\xD0\xB0\xD0\xBB\xD0\xBE\xD1\x81"
+	"\xD1\x8C \xD0\xBE\xD1\x82\xD0\xBA\xD1\x80\xD1\x8B\xD1\x82\xD1\x8C "
+	"\xD1\x84\xD0\xB0\xD0\xB9\xD0\xBB './lib/file/news.txt'!\n\t"
+	"\xD0\x9A\xD0\xBE\xD0\xBD\xD0\xB5\xD1\x86.";
+static const char msg_cp1251[] =
+	"\xCD\xE5 \xF3\xE4\xE0\xEB\xEE\xF1\xFC \xEE\xF2\xEA\xF0\xFB\xF2\xFC "
+	"\xF4\xE0\xE9\xEB './lib/file/news.txt'!\n\t\xCA\xEE\xED\xE5\xF6.";
+static const char msg_none[] =
+	"?? ??????? ??????? ???? './lib/file/news.txt'!\n\t?????.";
+
+/*
+ * Check koi8_locale_fputs() in the current locale, called name: kind and
+ * bytes as in locales[] (BYTES_ANY if not known)
+ */
+static void check_fputs(const char *name, int kind, int bytes)
+{
+	wchar_t table[KOI8_WCHARS];
+	char all[KOI8_WCHARS];
+	char buf[OUT_MAX];
+	const char *want = NULL;
+	long len, pos;
+	int c;
+
+	(void)koi8_locale_wchars(table);
+
+	/* Every byte but '\0', in one string */
+	for (c = 1; c < KOI8_WCHARS; c++) all[c - 1] = (char)c;
+	all[KOI8_WCHARS - 1] = '\0';
+
+	len = fputs_locale(all, buf);
+	CHECK(len > 0, "%s: all bytes: result %ld", name, len);
+	if (len <= 0) return;
+
+	/* Each byte in turn */
+	for (pos = 0, c = 1; c < KOI8_WCHARS; c++)
+	{
+		char mb[MB_LEN_MAX];
+		int n;
+
+		/* ASCII as it is */
+		if (c < 0x80)
+		{
+			n = 1;
+			mb[0] = (char)c;
+		}
+
+		/* An ASCII replacement */
+		else if ((unsigned long)table[c] < 0x80)
+		{
+			n = 1;
+			mb[0] = (char)koi8_to_ascii((byte)c);
+			CHECK(table[c] == (wchar_t)koi8_to_ascii((byte)c),
+			      "%s: %02X: U+%04lX, not its replacement", name, c,
+			      (unsigned long)table[c]);
+		}
+
+		/* The bytes of its own character */
+		else
+		{
+			(void)wctomb(NULL, 0);
+			n = wctomb(mb, table[c]);
+			CHECK(n > 0, "%s: %02X: no bytes", name, c);
+			if (n <= 0) return;
+
+			/* The bytes are the character, by iconv */
+			CHECK(bytes_to_koi8(mb, n) == c, "%s: %02X: bytes give %d", name,
+			      c, bytes_to_koi8(mb, n));
+		}
+
+		/* A Russian letter */
+		if ((c >= 0x80) && koi8_isalpha(c))
+		{
+			int b = letter_byte(bytes, koi8_to_ucs((byte)c));
+
+			if (kind == KIND_NONE)
+			{
+				CHECK((n == 1) && (mb[0] == '?'), "%s: letter %02X not '?'",
+				      name, c);
+			}
+			else if (kind == KIND_UTF8)
+			{
+				CHECK(n == 2, "%s: letter %02X: %d bytes", name, c, n);
+			}
+			else if (b >= 0)
+			{
+				CHECK((n == 1) && ((byte)mb[0] == b),
+				      "%s: letter %02X: not the byte %02X", name, c, b);
+			}
+		}
+
+		CHECK((pos + n <= len) && !memcmp(buf + pos, mb, (size_t)n),
+		      "%s: %02X: other bytes at %ld", name, c, pos);
+		if (pos + n > len) return;
+		pos += n;
+	}
+
+	CHECK(pos == len, "%s: %ld bytes, not %ld", name, len, pos);
+
+	/* In a UTF-8 locale: all of it in UTF-8 */
+	if (kind == KIND_UTF8)
+	{
+		char utf8[KOI8_WCHARS * KOI8_UTF8_MAX + 1];
+		size_t n = koi8_to_utf8(utf8, sizeof(utf8), all);
+
+		CHECK(((size_t)len == n) && !memcmp(buf, utf8, n),
+		      "%s: not the UTF-8 of all bytes", name);
+	}
+
+	/* A message, with a newline and a tab */
+	if (kind == KIND_NONE) want = msg_none;
+	else if (kind == KIND_UTF8) want = msg_utf8;
+	else if (bytes == BYTES_KOI8R) want = msg_koi8;
+	else if (bytes == BYTES_CP1251) want = msg_cp1251;
+
+	if (want)
+	{
+		len = fputs_locale(msg_koi8, buf);
+		CHECK((len == (long)strlen(want)) && !memcmp(buf, want, strlen(want)),
+		      "%s: the message: %ld bytes, not as expected", name, len);
+	}
+
+	/* The empty string */
+	len = fputs_locale("", buf);
+	CHECK(len == 0, "%s: the empty string: %ld", name, len);
+}
+
+/*
+ * koi8_locale_fputs() before any setlocale(): the C locale
+ */
+static void test_fputs_start(void)
+{
+	check_fputs("start-up (C)", KIND_NONE, BYTES_ANY);
+}
+
+/*
+ * koi8_locale_fputs() in each locale of locales[] that the system has,
+ * and on a stream that cannot be written
+ */
+static void test_fputs_locales(void)
+{
+	FILE *fp;
+	int i;
+
+	for (i = 0; i < N_OF(locales); i++)
+	{
+		if (!setlocale(LC_CTYPE, locales[i].name)) continue;
+
+		check_fputs(locales[i].name, locales[i].kind, locales[i].bytes);
+	}
+
+	(void)setlocale(LC_CTYPE, "C");
+
+	/* An error: a stream open for reading only */
+	fp = fopen(OUT_FILE, "rb");
+	if (fp)
+	{
+		CHECK(koi8_locale_fputs("a", fp) == EOF, "ASCII on a read-only stream");
+		CHECK(koi8_locale_fputs("\xC1", fp) == EOF,
+		      "a letter on a read-only stream");
+		fclose(fp);
+	}
+	else
+	{
+		CHECK(0, "cannot open %s", OUT_FILE);
+	}
+}
+
+
 /**** Main ****/
 
 static const struct
@@ -511,10 +739,12 @@ static const struct
 	const char *name;
 } tests[] =
 {
+	{ test_fputs_start, "koi8_locale_fputs() before setlocale(): C" },
 	{ test_to_ascii, "koi8_to_ascii(): all bytes" },
 	{ test_from_wchar_table, "koi8_from_locale_wchar(): a table made here" },
 	{ test_locales, "koi8_locale_wchar_is_unicode(), koi8_locale_wchars(), "
-	                "koi8_from_locale_wchar(): the locales of this system" }
+	                "koi8_from_locale_wchar(): the locales of this system" },
+	{ test_fputs_locales, "koi8_locale_fputs(): the locales of this system" }
 };
 
 int main(void)

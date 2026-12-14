@@ -21,9 +21,18 @@
  *   each locale it also shows for how many bytes <ctype.h> gives other
  *   answers than the a_* functions, which shows that the locale was
  *   really changed.
+ * - plog() writes "argv0: message" and a newline to stderr, the message,
+ *   KOI8-R, in the character set of the locale (koi8_locale_fputs() of
+ *   z-koi8.c): in the C locale with '?' for the Russian letters, in
+ *   ru_RU.UTF-8 in UTF-8, in ru_RU.KOI8-R in KOI8-R, if the system has
+ *   them.  stderr goes to the file PLOG_FILE in the current directory
+ *   for that (tests/unit/run.sh runs the program in its temporary
+ *   directory).  With plog_aux set, plog() calls it and writes nothing.
  */
 
+#include <fcntl.h>
 #include <locale.h>
+#include <unistd.h>
 
 #include "z-util.h"
 #include "z-koi8.h"
@@ -418,6 +427,116 @@ static void test_locales(void)
 }
 
 
+/**** plog() ****/
+
+/* The file that stderr goes to */
+#define PLOG_FILE	"test_util.err"
+
+/* The most bytes that the test reads back */
+#define PLOG_MAX	256
+
+/*
+ * Call plog(str) with stderr going to PLOG_FILE, and read the file into
+ * buf, which has room for PLOG_MAX bytes.  Return the number of bytes, or
+ * -1 if the file cannot be read.
+ */
+static long plog_to_file(cptr str, char *buf)
+{
+	FILE *fp;
+	long len;
+	int saved, fd;
+
+	/* The descriptor of stderr to the file, for a while */
+	fflush(stderr);
+	saved = dup(2);
+	fd = open(PLOG_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if ((saved < 0) || (fd < 0) || (dup2(fd, 2) < 0))
+	{
+		printf("test_util: cannot send stderr to %s\n", PLOG_FILE);
+		exit(2);
+	}
+	close(fd);
+
+	plog(str);
+
+	/* stderr back to where it went */
+	fflush(stderr);
+	(void)dup2(saved, 2);
+	close(saved);
+
+	fp = fopen(PLOG_FILE, "rb");
+	if (!fp) return (-1);
+	len = (long)fread(buf, 1, PLOG_MAX, fp);
+	if (ferror(fp) || (getc(fp) != EOF)) len = -1;
+	fclose(fp);
+
+	return (len);
+}
+
+/* What the hook got */
+static cptr plog_hook_got;
+
+static void plog_hook(cptr str)
+{
+	plog_hook_got = str;
+}
+
+/*
+ * plog() of a message ("Oshibka: 1" in KOI8-R) in some locales: the
+ * locale and the bytes expected after "test: "
+ */
+static void test_plog(void)
+{
+	static const char msg[] = "\xEF\xDB\xC9\xC2\xCB\xC1: 1";
+	static const struct
+	{
+		const char *locale;
+		const char *want;
+	} cases[] =
+	{
+		{ "C", "??????: 1" },
+		{ "ru_RU.UTF-8",
+		  "\xD0\x9E\xD1\x88\xD0\xB8\xD0\xB1\xD0\xBA\xD0\xB0: 1" },
+		{ "ru_RU.KOI8-R", "\xEF\xDB\xC9\xC2\xCB\xC1: 1" }
+	};
+	char buf[PLOG_MAX];
+	char want[PLOG_MAX];
+	cptr old_argv0 = argv0;
+	long len;
+	int i;
+
+	argv0 = "test";
+
+	for (i = 0; i < (int)(sizeof(cases) / sizeof(cases[0])); i++)
+	{
+		if (!setlocale(LC_CTYPE, cases[i].locale))
+		{
+			printf("    locale %s: not on this system, skipped\n",
+			       cases[i].locale);
+			continue;
+		}
+
+		len = plog_to_file(msg, buf);
+		snprintf(want, sizeof(want), "test: %s\n", cases[i].want);
+		CHECK((len == (long)strlen(want)) && !memcmp(buf, want, strlen(want)),
+		      "locale %s: plog() wrote %ld bytes, not as expected",
+		      cases[i].locale, len);
+	}
+
+	(void)setlocale(LC_CTYPE, "C");
+
+	/* The hook, and nothing on stderr */
+	plog_aux = plog_hook;
+	plog_hook_got = NULL;
+	len = plog_to_file(msg, buf);
+	plog_aux = NULL;
+	CHECK(plog_hook_got == msg, "plog_aux was not called with the message");
+	CHECK(len == 0, "plog() with plog_aux wrote %ld bytes", len);
+
+	argv0 = old_argv0;
+}
+
+
 /**** Main ****/
 
 static const struct
@@ -432,7 +551,8 @@ static const struct
 	{ test_cntrl, "a_iscntrl(): 0x00-0x1F and 0x7F" },
 	{ test_ascii_ctype, "a_*() of ASCII as <ctype.h> in the C locale" },
 	{ test_stricmp, "my_stricmp() and my_strnicmp() of Russian letters" },
-	{ test_locales, "the same answers in other locales; tests 1-4 and 6 again" }
+	{ test_locales, "the same answers in other locales; tests 1-4 and 6 again" },
+	{ test_plog, "plog(): the message on stderr in the character set of the locale" }
 };
 
 int main(void)

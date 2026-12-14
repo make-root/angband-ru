@@ -486,6 +486,9 @@ errr my_fgets(FILE *fff, char *buf, size_t n)
  *
  * Dump a string, plus a newline, to a file
  *
+ * The string, the game's text in KOI8-R, is written in UTF-8
+ * (text_fprintf()), as my_fgets() reads it back.
+ *
  * Perhaps this function should handle internal weirdness.
  */
 errr my_fputs(FILE *fff, cptr buf, size_t n)
@@ -494,7 +497,7 @@ errr my_fputs(FILE *fff, cptr buf, size_t n)
 	(void)n;
 
 	/* Dump, ignore errors */
-	(void)fprintf(fff, "%s\n", buf);
+	(void)text_fprintf(fff, "%s\n", buf);
 
 	/* Success */
 	return (0);
