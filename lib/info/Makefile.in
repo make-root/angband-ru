@@ -266,14 +266,15 @@ top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 AUTOMAKE_OPTIONS = foreign
 angband_files = \
-  delete.me
+  RusSyntax.txt
 
 EXTRA_DIST = \
+  delete.me \
   $(angband_files)
 
-@SET_GID_TRUE@angbanddir = @DEFAULT_PATH@info
-@SET_GID_TRUE@angband_DATA = \
-@SET_GID_TRUE@  $(angband_files)
+@INSTALL_LIB_TRUE@angbanddir = @DEFAULT_PATH@info
+@INSTALL_LIB_TRUE@angband_DATA = \
+@INSTALL_LIB_TRUE@  $(angband_files)
 
 all: all-am
 

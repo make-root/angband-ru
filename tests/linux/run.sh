@@ -162,6 +162,10 @@ container_run() {
 		"$(grep -c ': warning: ' "$OUT/build.log")" \
 		"compiler warnings; no copied file changed"
 
+	# The list of the copied files, for the commands: the check "install"
+	# of tests/run-all.sh copies the tree again, and /build has no .git.
+	export ANGBAND_TREE_FILES=$FILES
+
 	[ $# -gt 0 ] || set -- smoke
 	cmds=()
 	for cmd in "$@"; do

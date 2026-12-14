@@ -9,6 +9,7 @@ angband_files = \
   font.prf \
   font-ami.prf \
   font-dos.prf \
+  font-gcu.prf \
   font-ibm.prf \
   font-mac.prf \
   font-win.prf \
@@ -44,7 +45,7 @@ angband_files = \
 EXTRA_DIST = \
   $(angband_files)
 
-if SET_GID
+if INSTALL_LIB
 angbanddir = @DEFAULT_PATH@pref
 
 angband_DATA = \

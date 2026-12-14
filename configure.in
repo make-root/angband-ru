@@ -34,11 +34,75 @@ esac])
 AC_SUBST(GAMEGROUP)
 AM_CONDITIONAL(SET_GID, test "$GAMEGROUP" != "")
 
+dnl The game for "make install" (see BUILDING.md, "Installing the game"):
+dnl the lib folder (--with-libpath) is only read, and the game writes its
+dnl files into the user directory of each user (--with-user-dir): the
+dnl pref files, character dumps and spoilers into it, the savefiles, the
+dnl high scores, the data caches and the bones files into its
+dnl subdirectories save, apex, data and bone (USE_USER_DIRS in
+dnl src/config.h).  No setgid.  "make install" installs the program as
+dnl angband-ru and the files of lib/ that the game reads.
+AC_ARG_ENABLE(user-dirs,
+[AS_HELP_STRING([--enable-user-dirs],
+  [build the game for "make install": the lib folder is only read, the
+   game writes its files into the user directory; the program is
+   installed as angband-ru])],
+[case "${enableval}" in
+  yes) USER_DIRS=yes ;;
+  no) USER_DIRS=no ;;
+  *) AC_MSG_ERROR([bad value ${enableval} for --enable-user-dirs]) ;;
+esac],
+[USER_DIRS=no])
+
+AC_ARG_WITH(user-dir,
+[AS_HELP_STRING([--with-user-dir=DIR],
+  [the user directory with --enable-user-dirs; a leading ~ is the home
+   directory of the user who plays @<:@~/.angband/Angband-ru@:>@])],
+[case "${withval}" in
+  yes | no) AC_MSG_ERROR([--with-user-dir needs a directory]) ;;
+  *) USER_DIR="$withval" ;;
+esac],
+[USER_DIR='~/.angband/Angband-ru'])
+
+if test "$USER_DIRS" = yes; then
+  if test "$GAMEGROUP" != ""; then
+    AC_MSG_ERROR([--enable-user-dirs and --with-setgid do not go together])
+  fi
+  AC_DEFINE([USE_USER_DIRS], 1,
+            [Keep the files that the game writes in the user directory])
+  AC_DEFINE_UNQUOTED([USER_DIR_PATH], "$USER_DIR",
+                     [The user directory of the installed game])
+  dnl The program is installed as angband-ru, unless --program-prefix,
+  dnl --program-suffix or --program-transform-name says otherwise.  "$$"
+  dnl is "$" for make.
+  if test "x$program_transform_name" = 'xs,x,x,'; then
+    program_transform_name='s,^angband$$,angband-ru,'
+  fi
+elif test "x$with_user_dir" != x; then
+  AC_MSG_ERROR([--with-user-dir needs --enable-user-dirs])
+fi
+dnl The files of lib/ that the game reads are installed with either option.
+AM_CONDITIONAL(INSTALL_LIB, test "$GAMEGROUP" != "" || test "$USER_DIRS" = yes)
+
 AC_LANG([C])
 
 dnl generate the installation path for the ./lib/ folder
 if test "$GAMEGROUP" != ""; then
   MY_EXPAND_DIR(game_datadir, "$datadir/games/$PACKAGE/lib/")
+elif test "$USER_DIRS" = yes; then
+  dnl $datadir is "${datarootdir}", which is "${prefix}/share": expand
+  dnl the variables until none is left (a few rounds at most).
+  game_datadir=`(
+    test "x$prefix" = xNONE && prefix="$ac_default_prefix"
+    test "x$exec_prefix" = xNONE && exec_prefix="${prefix}"
+    d="$datadir/angband-ru/lib/"
+    for i in 1 2 3 4 5; do
+      case $d in
+      *'$'*) eval d=\""$d"\" ;;
+      esac
+    done
+    echo "$d"
+  )`
 else
   MY_EXPAND_DIR(game_datadir, "./lib/")
   bindir=".."
@@ -52,6 +116,15 @@ AC_ARG_WITH(libpath,
   */) game_datadir="$withval"  ;;
   *)  game_datadir="$withval/" ;;
 esac])
+
+if test "$USER_DIRS" = yes; then
+  case $game_datadir in
+  /*) ;;
+  *) AC_MSG_ERROR([with --enable-user-dirs the lib folder must be an
+absolute path, not $game_datadir]) ;;
+  esac
+  AC_MSG_NOTICE([the installed game reads its data from $game_datadir and writes into the user directory $USER_DIR])
+fi
 
 AC_DEFINE_UNQUOTED([DEFAULT_PATH], "$game_datadir",
                    [Path to the game's lib directory])

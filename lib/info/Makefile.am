@@ -2,16 +2,17 @@
 
 AUTOMAKE_OPTIONS = foreign
 
+## delete.me only keeps the directory in archives: it is not installed.
 angband_files = \
-  delete.me
+  RusSyntax.txt
 
 EXTRA_DIST = \
+  delete.me \
   $(angband_files)
 
-if SET_GID
+if INSTALL_LIB
 angbanddir = @DEFAULT_PATH@info
 
 angband_DATA = \
   $(angband_files)
 endif
-

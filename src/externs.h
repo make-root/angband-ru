@@ -406,6 +406,9 @@ extern void generate_cave(void);
 
 /* init2.c */
 extern void init_file_paths(char *path);
+#ifdef USE_USER_DIRS
+extern void init_user_paths(cptr dir);
+#endif /* USE_USER_DIRS */
 extern void init_angband(void);
 extern void cleanup_angband(void);
 

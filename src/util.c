@@ -912,6 +912,23 @@ errr check_modification_date(int fd, cptr template_file)
 		return (-1);
 	}
 
+#ifdef USE_USER_DIRS
+
+	/*
+	 * The installed game (see config.h) keeps the raw files in the user
+	 * directory.  An update of the game may bring a new text file that
+	 * keeps the modification time from its package, which can be older
+	 * than a raw file made before the update.  But the update wrote (or
+	 * replaced) the text file, and that set its status change time.
+	 */
+	else if (txt_stat.st_ctime > raw_stat.st_mtime)
+	{
+		/* Reprocess text file */
+		return (-1);
+	}
+
+#endif /* USE_USER_DIRS */
+
 	return (0);
 }
 

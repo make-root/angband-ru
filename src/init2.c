@@ -40,6 +40,56 @@
 
 
 
+#ifdef USE_USER_DIRS
+
+/*
+ * The installed game (USE_USER_DIRS, see config.h): set the user
+ * directory to "dir", and the directories of the files that the game
+ * writes to subdirectories of it: the savefiles ("save"), the high
+ * scores ("apex"), the bones files ("bone") and the data caches
+ * ("data").  The lib directory is only read.
+ *
+ * "dir" is USER_DIR_PATH, or the path of the option "-du=<path>"
+ * (change_path() in main.c).  A leading "~" is expanded here, so that
+ * create_user_paths() in main.c can make the directories.
+ */
+void init_user_paths(cptr dir)
+{
+	char user[1024];
+	char buf[1024];
+
+	/* Expand "~" (keep the path as it is if that fails) */
+	if (path_parse(user, sizeof(user), dir))
+		my_strcpy(user, dir, sizeof(user));
+
+	/* The user directory: pref files, character dumps, spoilers */
+	string_free(ANGBAND_DIR_USER);
+	ANGBAND_DIR_USER = string_make(user);
+
+	/* The savefiles */
+	path_build(buf, sizeof(buf), user, "save");
+	string_free(ANGBAND_DIR_SAVE);
+	ANGBAND_DIR_SAVE = string_make(buf);
+
+	/* The high scores */
+	path_build(buf, sizeof(buf), user, "apex");
+	string_free(ANGBAND_DIR_APEX);
+	ANGBAND_DIR_APEX = string_make(buf);
+
+	/* The bones files */
+	path_build(buf, sizeof(buf), user, "bone");
+	string_free(ANGBAND_DIR_BONE);
+	ANGBAND_DIR_BONE = string_make(buf);
+
+	/* The data caches, made from the files of "lib/edit" */
+	path_build(buf, sizeof(buf), user, "data");
+	string_free(ANGBAND_DIR_DATA);
+	ANGBAND_DIR_DATA = string_make(buf);
+}
+
+#endif /* USE_USER_DIRS */
+
+
 /*
  * Find the default paths to all of our important sub-directories.
  *
@@ -214,6 +264,14 @@ void init_file_paths(char *path)
 	ANGBAND_DIR_SCRIPT = string_make(path);
 
 #endif /* VM */
+
+
+#ifdef USE_USER_DIRS
+
+	/* The user directory, and the files that the game writes, in it */
+	init_user_paths(USER_DIR_PATH);
+
+#endif /* USE_USER_DIRS */
 
 
 #ifdef NeXT

@@ -283,9 +283,9 @@ angband_files = \
 EXTRA_DIST = \
   $(angband_files)
 
-@SET_GID_TRUE@angbanddir = @DEFAULT_PATH@edit
-@SET_GID_TRUE@angband_DATA = \
-@SET_GID_TRUE@  $(angband_files)
+@INSTALL_LIB_TRUE@angbanddir = @DEFAULT_PATH@edit
+@INSTALL_LIB_TRUE@angband_DATA = \
+@INSTALL_LIB_TRUE@  $(angband_files)
 
 all: all-am
 

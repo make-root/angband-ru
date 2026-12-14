@@ -364,14 +364,38 @@
 
 
 /*
+ * OPTION: The game as "make install" installs it, built with
+ * "configure --enable-user-dirs", which defines USE_USER_DIRS and
+ * USER_DIR_PATH in autoconf.h (see BUILDING.md, "Installing the game").
+ *
+ * The lib directory (DEFAULT_PATH) is only read.  The files that the
+ * game writes go to the user directory USER_DIR_PATH: the pref files,
+ * the character dumps and the spoilers into it, the savefiles, the high
+ * scores, the data caches (*.raw) and the bones files into its
+ * subdirectories "save", "apex", "data" and "bone".  The game creates
+ * them at start-up, after it has read the options: "-du=<path>" moves
+ * them all (init_user_paths() in init2.c).  This takes the place of
+ * PRIVATE_USER_PATH, so ~/.angband/Angband is not used.  Unix only.
+ */
+#ifdef USE_USER_DIRS
+# ifndef SET_UID
+#  error "USE_USER_DIRS needs SET_UID (a Unix system)"
+# endif /* SET_UID */
+# ifndef USER_DIR_PATH
+#  define USER_DIR_PATH "~/.angband/Angband-ru"
+# endif /* USER_DIR_PATH */
+#endif /* USE_USER_DIRS */
+
+
+/*
  * OPTION: Create and use a hidden directory in the users home directory
  * for storing pref-files and character-dumps.
  */
-#ifdef SET_UID
+#if defined(SET_UID) && !defined(USE_USER_DIRS)
 # ifndef PRIVATE_USER_PATH
 #  define PRIVATE_USER_PATH "~/.angband"
 # endif /* PRIVATE_USER_PATH */
-#endif /* SET_UID */
+#endif /* defined(SET_UID) && !defined(USE_USER_DIRS) */
 
 
 /*

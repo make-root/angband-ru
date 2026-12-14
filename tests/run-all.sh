@@ -30,6 +30,11 @@
 #                   both keysets and both terminals
 #   stderr          the error message without lib/ comes in the
 #                   character set of the locale (UTF-8, KOI8-R, C)
+#   install         configure --enable-user-dirs, make install DESTDIR=,
+#                   then the installed game, its files read-only, with
+#                   -du=: a new character, load, death, high score, in
+#                   both terminals; the data caches made again after an
+#                   update of lib/edit
 #   asm             tests/compare-asm.sh of commit 4d067c3 against
 #                   3ed5ef4, the check of task T1.2 (only with --asm)
 #   linux           this script in the Linux container
@@ -70,9 +75,9 @@ ASM_NEW=4d067c3
 ASM_OLD=3ed5ef4
 
 ALL_CHECKS="source-chars roundtrip recode-history unit birth raw savefile
-graphics output-files filenames layout stderr asm linux"
+graphics output-files filenames layout stderr install asm linux"
 # Checks that --quick leaves out (the long scenarios).
-QUICK_SKIP="graphics output-files filenames layout"
+QUICK_SKIP="graphics output-files filenames layout install"
 
 usage() {
 	cat <<'EOF'
@@ -87,7 +92,7 @@ the game writes, and the same in the Linux container.
                  macOS, unless CC is set) if the tree is not configured,
                  then make
   --quick        leave out the long scenarios (graphics, output-files,
-                 filenames, layout), here and in the container
+                 filenames, layout, install), here and in the container
   --no-linux     do not run the checks in the Linux container
   --asm          also compare the assembly code of commit 4d067c3 with
                  that of 3ed5ef4 (task T1.2; about a minute)
@@ -97,7 +102,7 @@ the game writes, and the same in the Linux container.
   -h, --help     show this help
 
 Checks: source-chars roundtrip recode-history unit birth raw savefile
-graphics output-files filenames layout stderr asm linux
+graphics output-files filenames layout stderr install asm linux
 
 Exit status: 0 if every check is ok or skipped, 1 if some check failed,
 2 on a usage error, if the game is not built, or if interrupted.
@@ -189,7 +194,11 @@ else
 		die "cannot make a temporary directory"
 fi
 cleanup() {
-	[ -n "$opt_keep" ] || rm -rf "${WORK:?}"
+	if [ -z "$opt_keep" ]; then
+		# The check "install" makes its install directory read-only.
+		chmod -R u+w "${WORK:?}" 2>/dev/null
+		rm -rf "${WORK:?}"
+	fi
 }
 trap cleanup EXIT
 trap 'echo; say "interrupted"; exit 2' INT TERM
@@ -540,6 +549,122 @@ def cmd_screens(keys, screens):
           % (step, len(expect)))
 
 
+# The files of lib/ that "make install" installs with --enable-user-dirs:
+# those that the game reads, not delete.me.
+INSTALLED_LIB_DIRS = ('edit', 'file', 'help', 'info', 'pref', 'script')
+LIB_PATH = 'share/angband-ru/lib'
+
+
+def walk_files(top):
+    """The files and directories under top, relative, sorted."""
+    out = []
+    for d, dirs, files in os.walk(top):
+        dirs.sort()
+        for n in dirs + sorted(files):
+            out.append(os.path.relpath(os.path.join(d, n), top))
+    return out
+
+
+def cmd_installed(prefix, tree, listfile):
+    """What "make install" put into prefix: bin/angband-ru and the files
+    of lib/ that the game reads, the same bytes as in the tree, readable
+    by all; nothing else, no setuid or setgid bit."""
+    import stat
+    with open(listfile, 'rb') as f:
+        names = [n.decode() for n in f.read().split(b'\0') if n]
+    want = {'bin/angband-ru'}
+    for n in names:
+        parts = n.split('/')
+        if (len(parts) == 3 and parts[0] == 'lib'
+                and parts[1] in INSTALLED_LIB_DIRS
+                and parts[2] not in ('delete.me', 'Makefile.am',
+                                     'Makefile.in')):
+            want.add(LIB_PATH + n[len('lib'):])
+    have = set()
+    for rel in walk_files(prefix):
+        path = os.path.join(prefix, rel)
+        st = os.lstat(path)
+        if st.st_mode & (stat.S_ISUID | stat.S_ISGID):
+            bad('%s: setuid or setgid (mode %o)' % (rel, st.st_mode))
+        if stat.S_ISDIR(st.st_mode):
+            continue
+        have.add(rel)
+        if not stat.S_ISREG(st.st_mode):
+            bad('%s: not a regular file' % rel)
+        elif st.st_mode & 0o444 != 0o444:
+            bad('%s: not readable by all (mode %o)' % (rel, st.st_mode))
+    for rel in sorted(have - want):
+        bad('%s: installed, but not expected' % rel)
+    for rel in sorted(want - have):
+        bad('%s: not installed' % rel)
+    for rel in sorted(have & want):
+        path = os.path.join(prefix, rel)
+        if rel == 'bin/angband-ru':
+            if not os.access(path, os.X_OK):
+                bad('%s: not executable' % rel)
+            libdir = os.path.join(prefix, LIB_PATH) + '/'
+            if libdir.encode() not in read(path):
+                bad('%s: the path %s is not in the program' % (rel, libdir))
+        elif read(path) != read(os.path.join(tree, 'lib',
+                                             rel[len(LIB_PATH) + 1:])):
+            bad('%s: not the same bytes as in the tree' % rel)
+    print('installed: %d files in %s (bin/angband-ru and %d files of lib/)'
+          % (len(have), prefix, len(have) - 1))
+
+
+def cmd_snapshot(top):
+    """Every file and directory under top: mode, size, modification and
+    status change time."""
+    for rel in walk_files(top):
+        st = os.lstat(os.path.join(top, rel))
+        print('%o %d %d %d %s' % (st.st_mode, st.st_size, st.st_mtime_ns,
+                                  st.st_ctime_ns, rel))
+
+
+def cmd_userdir(lib, uid, *opts):
+    """The lib copy of a run of the installed game, with -du=<lib>/user:
+    the game wrote only into user/, and there into save/, apex/, bone/ and
+    data/ (the savefile, the high scores, the data caches)."""
+    top = sorted(os.listdir(lib))
+    if top != ['user']:
+        bad('%s: %s, not only user/' % (lib, ' '.join(top)))
+    user = os.path.join(lib, 'user')
+    for sub in ('save', 'apex', 'bone', 'data'):
+        if not os.path.isdir(os.path.join(user, sub)):
+            bad('%s/%s: no directory' % (user, sub))
+    save = os.path.join(user, 'save', uid + '.Test')
+    if not os.path.isfile(save):
+        bad('%s: missing' % save)
+    raw = sorted(n for n in os.listdir(os.path.join(user, 'data'))
+                 if n.endswith('.raw'))
+    if len(raw) != 13:
+        bad('%s/data: %d .raw files, not 13' % (user, len(raw)))
+    scores = os.path.join(user, 'apex', 'scores.raw')
+    size = os.path.getsize(scores) if os.path.isfile(scores) else -1
+    if size < 0:
+        bad('%s: missing' % scores)
+    elif '--scores' in opts and size == 0:
+        bad('%s: empty, no high score' % scores)
+    print('  %s: user/ only; save/%s.Test, %d data caches, scores.raw of '
+          '%d bytes' % (lib, uid, len(raw), size))
+
+
+def cmd_mtimes(old, new, *changed):
+    """The data caches in two directories: the same names; the files named
+    in changed were made again (newer), the others were not."""
+    names = sorted(n for n in os.listdir(old) if n.endswith('.raw'))
+    if names != sorted(n for n in os.listdir(new) if n.endswith('.raw')):
+        bad('%s and %s: not the same .raw files' % (old, new))
+        return
+    made = [n for n in names if os.stat(os.path.join(old, n)).st_mtime_ns
+            != os.stat(os.path.join(new, n)).st_mtime_ns]
+    if made != sorted(changed):
+        bad('made again: %s, expected: %s'
+            % (' '.join(made) or 'none', ' '.join(sorted(changed)) or 'none'))
+    print('  %d data caches, made again: %s'
+          % (len(names), ' '.join(made) or 'none'))
+
+
 def main():
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == 'chars':
@@ -558,6 +683,14 @@ def main():
         cmd_keymaps(args[0])
     elif cmd == 'screens':
         cmd_screens(args[0], args[1])
+    elif cmd == 'installed':
+        cmd_installed(args[0], args[1], args[2])
+    elif cmd == 'snapshot':
+        cmd_snapshot(args[0])
+    elif cmd == 'userdir':
+        cmd_userdir(*args)
+    elif cmd == 'mtimes':
+        cmd_mtimes(*args)
     else:
         sys.exit('check.py: unknown command ' + cmd)
     if problems:
@@ -633,11 +766,15 @@ walls() {
 
 # The checks in a pseudo-terminal need the game and both locales.
 need_game() {
-	local loc
 	if [ ! -x src/angband ]; then
 		skip "no game: src/angband was not built"
 		return 1
 	fi
+	need_locales
+}
+
+need_locales() {
+	local loc
 	for loc in ru_RU.UTF-8 ru_RU.KOI8-R; do
 		if ! python3 -c 'import locale, sys
 locale.setlocale(locale.LC_CTYPE, sys.argv[1])' "$loc" 2>/dev/null; then
@@ -871,6 +1008,142 @@ check_stderr() {
 	mkdir "$CDIR/empty" || return 1
 	both stderr_one || return 1
 	stderr_one c
+}
+
+# The installed game (task T8.1).  check_install builds and installs it
+# in $CDIR/inst (bin/angband-ru, share/angband-ru/lib); install_one runs
+# it in one terminal, with -du= in the lib copy of ptyrun.py, which has
+# nothing else: everything that the game writes must be there.
+install_one() {
+	local t=$1 game=$CDIR/inst/bin/angband-ru
+	# A new character, saved.  The data caches are made from lib/edit.
+	# shellcheck disable=SC2046
+	ptyrun "$t-birth" $(term "$t") --game "$game" --lib "$CDIR/empty" \
+		--keys-file tests/birth-keys.txt \
+		--expect 'Провалы Ангбэнда' --expect '3.0.5r-utf8' \
+		--expect "$(walls "$t")" --expect 'Сохранение... сделано.' \
+		--keep-lib "$CDIR/$t-1" -- -mgcu -n -uTest || return 1
+	pycheck userdir "$CDIR/$t-1" "$(id -u)" &&
+	tests/compare-raw.sh "$CDIR/$t-1/user/data" >"$CDIR/$t-raw.log" ||
+		{ cat "$CDIR/$t-raw.log"; return 1; }
+	tail -n 1 "$CDIR/$t-raw.log"
+	# The savefile loads (the character sheet), then suicide (Q, y, @):
+	# the tombstone, the high scores (v), Escape, and y to quit.
+	# shellcheck disable=SC2046
+	ptyrun "$t-death" $(term "$t") --game "$game" --lib "$CDIR/$t-1" \
+		--keys '\p{3}\s' --keys C --keys '\e' --keys Q --keys y \
+		--keys @ --keys '\p{2}v' --keys '\e' --keys '\e' --keys y \
+		--expect 'Имя    Test' --expect 'Класс  Маг' \
+		--expect 'самоубийством.' --expect 'Зал Славы' \
+		--expect 'Test, Человек-Маг, уровень 1' \
+		--expect 'Убит самоубийством в городе' \
+		--keep-lib "$CDIR/$t-2" -- -mgcu -uTest || return 1
+	# The data caches of the first run were used, not made again.
+	pycheck userdir "$CDIR/$t-2" "$(id -u)" --scores &&
+	pycheck mtimes "$CDIR/$t-1/user/data" "$CDIR/$t-2/user/data"
+}
+
+check_install_body() {
+	local tree=$CDIR/tree prefix=$CDIR/inst stage=$CDIR/stage
+	local list=$CDIR/files edit home st=0
+	need_locales || return 77
+	# The files of the tree that git knows: in the container (no .git in
+	# the build directory) the list that tests/linux/run.sh copied.
+	if git -C "$top" rev-parse --git-dir >/dev/null 2>&1; then
+		git -C "$top" ls-files -z --cached --others --exclude-standard \
+			>"$list" || return 1
+	elif [ -n "${ANGBAND_TREE_FILES-}" ] && [ -f "$ANGBAND_TREE_FILES" ]; then
+		cp "$ANGBAND_TREE_FILES" "$list" || return 1
+	else
+		skip "no list of the files of the tree (no git repository)"
+		return 77
+	fi
+	mkdir "$tree" "$CDIR/empty" &&
+	tar --null -T "$list" -cf - | tar -xpf - -C "$tree" || return 1
+
+	# configure in a copy of the tree, make install with DESTDIR, then the
+	# files are moved to where the program looks for them.
+	if [ "$(uname -s)" = Darwin ]; then : "${CC:=gcc-16}"; export CC; fi
+	echo "build: ./configure --enable-user-dirs --prefix=$prefix," \
+		"make -j4, make install DESTDIR=$stage (log: build.log)"
+	if ! (cd "$tree" && ./configure --enable-user-dirs --prefix="$prefix" &&
+		make -j4 && make install DESTDIR="$stage") >"$CDIR/build.log" 2>&1; then
+		tail -n 25 "$CDIR/build.log"
+		echo "the build or make install failed"
+		return 1
+	fi
+	if [ -e "$prefix" ]; then
+		echo "make install wrote into $prefix, not into DESTDIR"
+		return 1
+	fi
+	mv "$stage$prefix" "$prefix" || return 1
+	if [ -n "$(find "$stage" ! -type d)" ]; then
+		find "$stage" ! -type d
+		echo "make install DESTDIR wrote other files (above)"
+		return 1
+	fi
+	pycheck installed "$prefix" "$tree" "$list" || return 1
+
+	# The installed files are read-only: writing there is an error.  The
+	# game must not create the default user directory either.
+	chmod -R a-w "$prefix" || return 1
+	pycheck snapshot "$prefix" >"$CDIR/inst.before" || return 1
+	home=$(python3 -c 'import os, pwd
+print(pwd.getpwuid(os.getuid()).pw_dir)')/.angband/Angband-ru
+	[ -e "$home" ] && home=
+
+	both install_one || st=1
+
+	# An update of the game: a new lib/edit/limits.txt that keeps the
+	# modification time of its package, older than the data caches.  The
+	# game must make limits.raw again, and only that.
+	edit=$prefix/share/angband-ru/lib/edit
+	echo "update: $edit/limits.txt replaced, with its old modification time"
+	chmod u+w "$edit" &&
+	cp -p "$edit/limits.txt" "$CDIR/limits.txt" &&
+	rm -f "$edit/limits.txt" &&
+	cp -p "$CDIR/limits.txt" "$edit/limits.txt" &&
+	chmod a-w "$edit" || return 1
+	pycheck snapshot "$prefix" >"$CDIR/inst.update" || return 1
+	if [ -d "$CDIR/utf8-2" ]; then
+		# shellcheck disable=SC2046
+		ptyrun update $(term utf8) --game "$prefix/bin/angband-ru" \
+			--lib "$CDIR/utf8-2" --timeout 30 --keys '\p{3}' --keys '^c' \
+			--expect 'Провалы Ангбэнда' --keep-lib "$CDIR/utf8-3" \
+			-- -mgcu -uTest &&
+		pycheck mtimes "$CDIR/utf8-2/user/data" "$CDIR/utf8-3/user/data" \
+			limits.raw &&
+		tests/compare-raw.sh "$CDIR/utf8-3/user/data" >"$CDIR/update-raw.log" ||
+			{ cat "$CDIR/update-raw.log"; st=1; }
+		tail -n 1 "$CDIR/update-raw.log"
+	else
+		st=1
+	fi
+
+	# The install directory did not change (but for the update).
+	if ! pycheck snapshot "$prefix" | diff "$CDIR/inst.update" - ||
+		! sed '/limits\.txt$/d; /lib\/edit$/d' "$CDIR/inst.before" |
+		diff - <(sed '/limits\.txt$/d; /lib\/edit$/d' "$CDIR/inst.update")
+	then
+		echo "the files in $prefix changed (above)"
+		st=1
+	else
+		echo "the files in $prefix did not change"
+	fi
+	if [ -n "$home" ] && [ -e "$home" ]; then
+		echo "the game created $home"
+		st=1
+	fi
+	return $st
+}
+
+check_install() {
+	local st
+	check_install_body
+	st=$?
+	# Writable again, so that the work directory can be removed.
+	[ -d "$CDIR/inst" ] && chmod -R u+w "$CDIR/inst"
+	return $st
 }
 
 check_asm() {

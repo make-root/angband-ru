@@ -8,7 +8,7 @@ angband_files = \
 EXTRA_DIST = \
   $(angband_files)
 
-if SET_GID
+if INSTALL_LIB
 angbanddir = @DEFAULT_PATH@file
 
 angband_DATA = \

@@ -13,6 +13,7 @@ Contents:
 - Linux
 - A fresh clone and the generated files
 - Running the game
+- Installing the game
 - Compiler options
 - Text in the C sources
 - Unsupported ports
@@ -144,9 +145,7 @@ src/angband
 ```
 
 `make install` copies the program to the top directory, as `./angband`.
-(The `configure` options `--with-setgid` and `--with-libpath`, which
-install the game elsewhere, come from the original game and were not
-tested in this version.)
+To install the game into the system, see "Installing the game".
 
 - **The locale.**  The game takes the character set of the terminal
   from the locale of the environment (`LC_ALL`, `LC_CTYPE`, `LANG`).
@@ -176,6 +175,72 @@ tested in this version.)
   the high scores `lib/apex/scores.raw`, and the data caches that the
   game makes at the first start `lib/data/*.raw`.  git ignores the last
   two.
+
+
+## Installing the game
+
+`configure --enable-user-dirs` builds the game for `make install`.
+Every user has the files that the game writes in a directory of their
+own, and the installed files are only read:
+
+```
+CC=gcc-16 ./configure --enable-user-dirs     # on Linux without CC
+make
+sudo make install
+```
+
+- **What is installed.**  The program as `$bindir/angband-ru`
+  (`/usr/local/bin/angband-ru` by default), and the files of `lib/` that
+  the game reads (`edit`, `file`, `help`, `info`, `pref`, `script`) in
+  the lib folder, `$datadir/angband-ru/lib/`
+  (`/usr/local/share/angband-ru/lib/`) by default.  `--with-libpath=DIR`
+  sets another lib folder, which must be an absolute path; the program
+  has it built in (`DEFAULT_PATH`).  The name `angband-ru` keeps the
+  game apart from other versions of Angband, such as the `angband`
+  package of Debian and Ubuntu; `--program-prefix`, `--program-suffix`
+  or `--program-transform-name` give another name.  Nothing is setuid or
+  setgid, `make install` changes no owner or group, and it makes no
+  directories for the game to write into.  `make install DESTDIR=DIR`
+  puts the files under `DIR` (for packages), and `make uninstall`
+  removes them.
+- **The user directory.**  `~/.angband/Angband-ru` in the home directory
+  of the user who plays (from the user database, not from `HOME`), or
+  the directory of `--with-user-dir=DIR`.  A leading `~` there is that
+  home directory, so quote it for the shell: `--with-user-dir='~/.foo'`.
+  The game writes there:
+
+  | Files | Where |
+  |---|---|
+  | pref files, character dumps, HTML screenshots, spoilers | the user directory itself |
+  | savefiles `<uid>.<name>` | `save/` |
+  | high scores `scores.raw` | `apex/` |
+  | data caches `*.raw` | `data/` |
+  | bones files | `bone/` |
+
+  At start-up, after it has read its options, the game creates the user
+  directory with the directories above it that are missing (mode 0700)
+  and these four subdirectories, and quits with an error if it cannot.
+  `-du=<directory>` moves the user directory and the four
+  subdirectories; then the default one is not created.  The tests run
+  the installed game this way (see "Tests").  `~/.angband/Angband` is
+  not used.  Each user has their own high scores.
+- **The data caches.**  The game makes `data/*.raw` from `lib/edit/*.txt`
+  at its first start, and makes a cache again when its text file is
+  newer.  "Newer" is the modification time of the text file, as in the
+  build in the tree, or its status change time (`st_ctime`): an update
+  of the game (a package) may install a new text file with the
+  modification time of the package, older than a cache that the game
+  made before the update, but writing the file sets its status change
+  time to the time of the update (`check_modification_date()` in
+  `src/util.c`).
+- In the source code this is `USE_USER_DIRS` (`src/config.h`), with
+  `USER_DIR_PATH`; both come from `configure` through `src/autoconf.h`.
+  `init_user_paths()` in `src/init2.c` sets the directories, and
+  `create_user_paths()` in `src/main.c` creates them.
+- Without `--enable-user-dirs` the game is built as before: it reads and
+  writes `./lib/`.  `--with-setgid`, the multi-user installation of the
+  original game with a shared `lib/` that a group may write, cannot be
+  combined with it; it was not tested in this version.
 
 
 ## Compiler options
@@ -259,6 +324,11 @@ game writes, then does the same in the Linux container (skipped if
 Docker does not run; `--no-linux` skips it), and prints a summary.
 `--build` builds the game first, `--quick` leaves out the long
 scenarios; see "tests/run-all.sh" in `tests/README.md`.
+
+The check `install` builds the game with `--enable-user-dirs` in a copy
+of the tree, installs it into a temporary directory with `make install
+DESTDIR=`, makes that read-only and plays the installed program with
+`-du=` (see "tests/run-all.sh" in `tests/README.md`).
 
 The parts, from the top of a built tree:
 

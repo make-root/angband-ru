@@ -120,11 +120,17 @@
 /* Define to 1 if your <sys/time.h> declares 'struct tm'. */
 #undef TM_IN_SYS_TIME
 
+/* The user directory of the installed game */
+#undef USER_DIR_PATH
+
 /* Use the curses front-end */
 #undef USE_GCU
 
 /* Use the ncurses library */
 #undef USE_NCURSES
+
+/* Keep the files that the game writes in the user directory */
+#undef USE_USER_DIRS
 
 /* Version number of package */
 #undef VERSION

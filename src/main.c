@@ -177,6 +177,73 @@ static void create_user_dir(void)
 #endif /* PRIVATE_USER_PATH */
 
 
+#ifdef USE_USER_DIRS
+
+/*
+ * Create a directory and the directories above it that are missing, as
+ * "mkdir -p" does, for the user only.
+ */
+static void make_dirs(cptr path)
+{
+	char buf[1024];
+	char *s;
+
+	my_strcpy(buf, path, sizeof(buf));
+
+	/* Every directory on the way */
+	for (s = buf + 1; *s; s++)
+	{
+		if (*s != '/') continue;
+
+		*s = '\0';
+		(void)mkdir(buf, 0700);
+		*s = '/';
+	}
+
+	/* The directory itself */
+	(void)mkdir(buf, 0700);
+}
+
+
+/*
+ * The installed game (USE_USER_DIRS, see config.h): create the user
+ * directory and its subdirectories for the files that the game writes,
+ * those of init_user_paths() in init2.c, if they are missing.  This
+ * comes after the options, so "-du=<path>" makes them there, and the
+ * default user directory is not created at all then.  Quit if one of
+ * them is not a directory afterwards.
+ */
+static void create_user_paths(void)
+{
+	cptr dirs[5];
+	struct stat st;
+	int i;
+
+	dirs[0] = ANGBAND_DIR_USER;
+	dirs[1] = ANGBAND_DIR_SAVE;
+	dirs[2] = ANGBAND_DIR_APEX;
+	dirs[3] = ANGBAND_DIR_BONE;
+	dirs[4] = ANGBAND_DIR_DATA;
+
+	for (i = 0; i < (int)N_ELEMENTS(dirs); i++)
+	{
+		make_dirs(dirs[i]);
+
+		if (stat(dirs[i], &st) || !S_ISDIR(st.st_mode))
+		{
+			/* The path, UTF-8 on disk, in the game's text */
+			char text[1024];
+
+			(void)koi8_from_utf8(text, sizeof(text), dirs[i]);
+
+			quit_fmt("Не удалось создать каталог '%s'.", text);
+		}
+	}
+}
+
+#endif /* USE_USER_DIRS */
+
+
 /*
  * Initialize and verify the file paths, and the score file.
  *
@@ -349,8 +416,13 @@ static void change_path(cptr info)
 
 		case 'u':
 		{
+#ifdef USE_USER_DIRS
+			/* The files that the game writes move there too */
+			init_user_paths(s+1);
+#else /* USE_USER_DIRS */
 			string_free(ANGBAND_DIR_USER);
 			ANGBAND_DIR_USER = string_make(s+1);
+#endif /* USE_USER_DIRS */
 			break;
 		}
 
@@ -709,6 +781,13 @@ int main(int argc, char *argv[])
 		argv[1] = NULL;
 	}
 
+
+#ifdef USE_USER_DIRS
+
+	/* Create the user directory and its subdirectories */
+	create_user_paths();
+
+#endif /* USE_USER_DIRS */
 
 	/* Process the player name */
 	process_player_name(TRUE);

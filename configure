@@ -663,6 +663,8 @@ LDFLAGS
 CFLAGS
 CC
 DEFAULT_PATH
+INSTALL_LIB_FALSE
+INSTALL_LIB_TRUE
 SET_GID_FALSE
 SET_GID_TRUE
 GAMEGROUP
@@ -750,6 +752,8 @@ enable_silent_rules
 enable_jobserver
 enable_maintainer_mode
 with_setgid
+enable_user_dirs
+with_user_dir
 with_libpath
 enable_dependency_tracking
 with_ncurses_prefix
@@ -1396,6 +1400,9 @@ Optional Features:
   --enable-maintainer-mode
                           enable make rules and dependencies not useful (and
                           sometimes confusing) to the casual installer
+  --enable-user-dirs      build the game for "make install": the lib folder is
+                          only read, the game writes its files into the user
+                          directory; the program is installed as angband-ru
   --enable-dependency-tracking
                           do not reject slow dependency extractors
   --disable-dependency-tracking
@@ -1406,6 +1413,9 @@ Optional Packages:
   --with-PACKAGE[=ARG]    use PACKAGE [ARG=yes]
   --without-PACKAGE       do not use PACKAGE (same as --with-PACKAGE=no)
   --with-setgid=NAME      install angband as group NAME
+  --with-user-dir=DIR     the user directory with --enable-user-dirs; a
+                          leading ~ is the home directory of the user who
+                          plays [~/.angband/Angband-ru]
   --with-libpath=path     specify the path to the Angband lib folder
   --with-ncurses-prefix=PFX
                           set prefix where ncurses is installed (optional)
@@ -3723,6 +3733,59 @@ else
 fi
 
 
+# Check whether --enable-user-dirs was given.
+if test ${enable_user_dirs+y}
+then :
+  enableval=$enable_user_dirs; case "${enableval}" in
+  yes) USER_DIRS=yes ;;
+  no) USER_DIRS=no ;;
+  *) as_fn_error $? "bad value ${enableval} for --enable-user-dirs" "$LINENO" 5 ;;
+esac
+else case e in #(
+  e) USER_DIRS=no ;;
+esac
+fi
+
+
+
+# Check whether --with-user-dir was given.
+if test ${with_user_dir+y}
+then :
+  withval=$with_user_dir; case "${withval}" in
+  yes | no) as_fn_error $? "--with-user-dir needs a directory" "$LINENO" 5 ;;
+  *) USER_DIR="$withval" ;;
+esac
+else case e in #(
+  e) USER_DIR='~/.angband/Angband-ru' ;;
+esac
+fi
+
+
+if test "$USER_DIRS" = yes; then
+  if test "$GAMEGROUP" != ""; then
+    as_fn_error $? "--enable-user-dirs and --with-setgid do not go together" "$LINENO" 5
+  fi
+
+printf '%s\n' "#define USE_USER_DIRS 1" >>confdefs.h
+
+
+printf '%s\n' "#define USER_DIR_PATH \"$USER_DIR\"" >>confdefs.h
+
+        if test "x$program_transform_name" = 'xs,x,x,'; then
+    program_transform_name='s,^angband$$,angband-ru,'
+  fi
+elif test "x$with_user_dir" != x; then
+  as_fn_error $? "--with-user-dir needs --enable-user-dirs" "$LINENO" 5
+fi
+ if test "$GAMEGROUP" != "" || test "$USER_DIRS" = yes; then
+  INSTALL_LIB_TRUE=
+  INSTALL_LIB_FALSE='#'
+else
+  INSTALL_LIB_TRUE='#'
+  INSTALL_LIB_FALSE=
+fi
+
+
 ac_ext=c
 ac_cpp='$CPP $CPPFLAGS'
 ac_compile='$CC -c $CFLAGS $CPPFLAGS conftest.$ac_ext >&5'
@@ -3739,6 +3802,18 @@ if test "$GAMEGROUP" != ""; then
        eval echo \""$game_datadir"\"
       )`
 
+elif test "$USER_DIRS" = yes; then
+      game_datadir=`(
+    test "x$prefix" = xNONE && prefix="$ac_default_prefix"
+    test "x$exec_prefix" = xNONE && exec_prefix="${prefix}"
+    d="$datadir/angband-ru/lib/"
+    for i in 1 2 3 4 5; do
+      case $d in
+      *'$'*) eval d=\""$d"\" ;;
+      esac
+    done
+    echo "$d"
+  )`
 else
 
   game_datadir="./lib/"
@@ -3761,6 +3836,16 @@ then :
 esac
 fi
 
+
+if test "$USER_DIRS" = yes; then
+  case $game_datadir in
+  /*) ;;
+  *) as_fn_error $? "with --enable-user-dirs the lib folder must be an
+absolute path, not $game_datadir" "$LINENO" 5 ;;
+  esac
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: the installed game reads its data from $game_datadir and writes into the user directory $USER_DIR" >&5
+printf '%s\n' "$as_me: the installed game reads its data from $game_datadir and writes into the user directory $USER_DIR" >&6;}
+fi
 
 
 printf '%s\n' "#define DEFAULT_PATH \"$game_datadir\"" >>confdefs.h
@@ -6660,6 +6745,10 @@ Usually this means the macro was only invoked conditionally." "$LINENO" 5
 fi
 if test -z "${SET_GID_TRUE}" && test -z "${SET_GID_FALSE}"; then
   as_fn_error $? "conditional \"SET_GID\" was never defined.
+Usually this means the macro was only invoked conditionally." "$LINENO" 5
+fi
+if test -z "${INSTALL_LIB_TRUE}" && test -z "${INSTALL_LIB_FALSE}"; then
+  as_fn_error $? "conditional \"INSTALL_LIB\" was never defined.
 Usually this means the macro was only invoked conditionally." "$LINENO" 5
 fi
 if test -z "${AMDEP_TRUE}" && test -z "${AMDEP_FALSE}"; then

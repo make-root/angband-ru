@@ -49,7 +49,14 @@ tests/ptyrun.py [options] [-- game arguments]
    uses `DEFAULT_PATH`, which plain `./configure` sets to `./lib/`.
    `ANGBAND_PATH` only helps builds without `FIXED_PATHS`.  So the game
    must be built with the default data path: a build configured with
-   `--with-setgid` or `--with-libpath` cannot be tested this way.
+   `--with-setgid` or `--with-libpath` cannot be tested this way.  The
+   exception is the installed game of `configure --enable-user-dirs`
+   (task T8.1, see `BUILDING.md`, "Installing the game"): it reads its
+   data from the lib folder built into it and writes only into the user
+   directory, which `-du=` moves into the copy, with its subdirectories
+   `save`, `apex`, `bone` and `data`.  So `--game` names the installed
+   program and `--lib` an empty directory, and the copy keeps all that
+   the game wrote (the check `install` of `run-all.sh`).
 4. Passes `-du=<copy>/user` before the game arguments, so pref files,
    character dumps and spoilers go into the copy, not into the real
    `~/.angband/Angband` (`--no-user-dir` turns this off).  The game finds
@@ -620,6 +627,7 @@ unless `CC` is set) if the tree is not configured, and then `make`.
 | `output-files` | on the reference savefile, `tests/keys/output-files.keys` with `tests/keys/output-files.prf` as `lib/user/Test.prf`: the character dump `Test.txt` (with the description of an artifact), the HTML screenshot `dump.html` (`charset=utf-8`), the eight dumps of settings into `Test.prf` (every block once, the lines of the player kept, the keymap of `ш` works) and the four spoiler files: all UTF-8 with Russian text, and byte for byte the same in both terminals |
 | `filenames` | `-uАрагорн` (in the character set of the terminal) and the file names `дамп.txt` and `снимок.html` typed in (`tests/keys/birth-aragorn.keys`): `lib/save/<uid>.Арагорн` and the files have UTF-8 names and contents; then the savefile loads with `lib/user/Арагорн.prf`, whose keymap works and whose last line is an error: `Не удалось понять 'Z:плохая строка'`, and loaded again with `=` `L`, `Не удалось загрузить 'Арагорн.prf'!` (`tests/keys/load-aragorn.keys`) |
 | `layout` | the keymaps of the Russian keyboard layout (task T7.1): first, without the game, `lib/pref/keys-ru.prf` maps every Russian letter in both keysets to what the Latin key of its place does there (its keymap in `lib/pref/pref.prf`, or the key itself), and `pref-gcu.prf` includes it; then, on the reference savefile, `tests/keys/layout.keys` in both terminals: Russian letters as commands of the original and of the roguelike keyset (`ш` the inventory, `я` a rod or a wand), `н` and `Н` as "yes" in `get_check()`, in the option menu and in the monster recall, the Latin keys as before, an inscription with Russian letters.  The screen after each step is checked with the lines `#=` and `#!` of the keys file (see "tests/keys/") |
+| `install` | the installed game (task T8.1): in a copy of the tree (the files that git knows), `./configure --enable-user-dirs --prefix=<work>/inst`, `make -j4` and `make install DESTDIR=<work>/stage`, then the files are moved to the prefix.  It checks that `make install` wrote nothing outside `DESTDIR`, and installed `bin/angband-ru` (with the path of the lib folder in it) and the files of `lib/edit`, `file`, `help`, `info`, `pref` and `script` but `delete.me`, the same bytes as in the tree, readable by all, nothing setuid or setgid, and nothing else.  Then the prefix is made read-only (`chmod -R a-w`), and the installed program runs with `--lib` an empty directory, so `-du=` is the only place to write, in both terminals: `tests/birth-keys.txt` (the copy has only `user/`, with `save/<uid>.Test`, `apex/scores.raw` and the 13 data caches in `data/`, which `compare-raw.sh` compares with the reference); the savefile loads (`Имя    Test`), `Q` `y` `@` kills the character, and the high scores show `Test, Человек-Маг, уровень 1`, `Убит самоубийством в городе` (`scores.raw` is no longer empty); the data caches were not made again.  Then an update: `lib/edit/limits.txt` is replaced by a copy with its old modification time (`cp -p`), and the game makes `limits.raw` again, and only that.  The files of the prefix (mode, size, modification and status change time) do not change but for the update, and the game does not create `~/.angband/Angband-ru` |
 | `stderr` | the game on an empty `lib/` quits with `Не удалось открыть файл './lib/file/news.txt'` in the character set of the locale: UTF-8 (`--strict`), KOI8-R, and `?` for the letters in the C locale (`--encoding ascii --strict`) |
 | `asm` | only with `--asm`: `tests/compare-asm.sh` of commit `4d067c3` against `3ed5ef4`, in a clone in the work directory (see below) |
 | `linux` | `tests/linux/run.sh` with the command `tests/run-all.sh --no-linux` (and `--quick`, `--only` as given): the build and all the checks above in the container; its summary is shown under this line |
@@ -651,10 +659,18 @@ unless `CC` is set) if the tree is not configured, and then `make`.
   remake the autotools files) and runs the `tests/compare-asm.sh` of that
   commit against `3ed5ef4`.  Its result cannot change with later
   commits, so it is not run by default.
-- `--quick` leaves out `graphics`, `output-files`, `filenames` and
-  `layout` (here and in the container).  `--only LIST` runs only the named checks
+- `--quick` leaves out `graphics`, `output-files`, `filenames`, `layout`
+  and `install` (here and in the container).  `--only LIST` runs only the named checks
   (`raw` needs `birth`).
 - If a check fails, the end of its log is printed at once.
+- `install` copies the files of the tree that `git ls-files` lists.  In
+  the container the build directory has no `.git`; there it takes the
+  list of the files that `tests/linux/run.sh` copied, which run.sh gives
+  to the commands in `ANGBAND_TREE_FILES`.  Without either the check is
+  skipped.  On macOS it builds with `CC=gcc-16` unless `CC` is set.  In
+  the container the games run as root, for whom the read-only prefix is
+  writable; there only the comparison of the files of the prefix
+  catches a write.
 
 | Exit status | Meaning |
 |---|---|
@@ -662,11 +678,11 @@ unless `CC` is set) if the tree is not configured, and then `make`.
 | 1 | some check failed |
 | 2 | usage error, the game is not built (without `--build`), or the run was interrupted |
 
-A full run takes about 8 minutes on macOS (Apple silicon): 4 on the
+A full run takes about 10 minutes on macOS (Apple silicon): 5 on the
 host (the longest checks are `output-files`, 70 s, `filenames`, 60 s,
-and `layout`, 50 s) and 4 in the container (with the build there);
-`--no-linux` about 4 minutes, `--quick` 1.5 minutes with the container
-and 40 seconds without.
+and `layout` and `install`, 50 s each) and 5 in the container (with the
+build there); `--no-linux` about 5 minutes, `--quick` 1.5 minutes with
+the container and 40 seconds without.
 
 ### tests/keys/
 
@@ -1042,6 +1058,9 @@ In the container:
   `lib/save/0.Test` (see "The savefile").
 - `LANG` is `C.UTF-8` for the tools.  `ptyrun.py` sets the locale of
   the game from `--locale` as usual.
+- `ANGBAND_TREE_FILES` names the list of the files that were copied to
+  `/build` (NUL-separated, from `git ls-files`), for commands that copy
+  the tree again (the check `install` of `run-all.sh`).
 
 | Option | Meaning |
 |---|---|
