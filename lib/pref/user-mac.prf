@@ -52,7 +52,7 @@ P:^_41\r
 ##### Mage/Ranger/Rogue Macros #####
 
 
-?:[IOR [EQU $CLASS Mage] [EQU $CLASS Ranger] [EQU $CLASS Rogue]]
+?:[IOR [EQU $CLASS Маг] [EQU $CLASS Следопыт] [EQU $CLASS Вор]]
 
 
 # F1 -- detect traps/doors
@@ -119,7 +119,7 @@ P:^_O28\r
 ##### Priest/Paladin Macros #####
 
 
-?:[IOR [EQU $CLASS Priest] [EQU $CLASS Paladin]]
+?:[IOR [EQU $CLASS Священник] [EQU $CLASS Паладин]]
 
 
 #
@@ -169,7 +169,7 @@ P:^_O28\r
 ##### Warrior Macros #####
 
 
-?:[EQU $CLASS Warrior]
+?:[EQU $CLASS Воин]
 
 
 # F1 -- use a special rod ("@6")

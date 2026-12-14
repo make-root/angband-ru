@@ -42,61 +42,89 @@
 
 ##### Race Specific Subfiles #####
 
-?:[EQU $RACE Human]
+#
+# $RACE and $CLASS are the names from lib/edit/p_race.txt and p_class.txt
+# as the game shows them, in Russian, so the conditions compare with the
+# Russian names.  The subfiles keep the English names of the original
+# game; looked for in lib/pref/, then in the user directory:
+#
+#   Человек      Human.prf          Полутролль   Half-Troll.prf, H-Troll.prf
+#   Полуэльф     Half-Elf.prf       Дунадан      Dunadan.prf
+#   Эльф         Elf.prf            Высший Эльф  High-Elf.prf
+#   Хоббит       Hobbit.prf         Кобольд      Kobold.prf
+#   Карлик       Gnome.prf          Гном         Dwarf.prf
+#   Полуорк      Half-Orc.prf
+#
+# Note that the race "Карлик" is the Gnome of the original game, and
+# "Гном" is the Dwarf.
+#
+
+?:[EQU $RACE Человек]
 %:Human.prf
 
-?:[EQU $RACE Half-Elf]
+?:[EQU $RACE Полуэльф]
 %:Half-Elf.prf
 
-?:[EQU $RACE Elf]
+?:[EQU $RACE Эльф]
 %:Elf.prf
 
-?:[EQU $RACE Hobbit]
+?:[EQU $RACE Хоббит]
 %:Hobbit.prf
 
-?:[EQU $RACE Gnome]
+?:[EQU $RACE Карлик]
 %:Gnome.prf
 
-?:[EQU $RACE Dwarf]
+?:[EQU $RACE Гном]
 %:Dwarf.prf
 
-?:[EQU $RACE Half-Orc]
+?:[EQU $RACE Полуорк]
 %:Half-Orc.prf
 
 # "Half-Troll.prf" is too long for stupid 8.3 filenames,
 # so try to load the shortened filename too.
-?:[EQU $RACE Half-Troll]
+?:[EQU $RACE Полутролль]
 %:Half-Troll.prf
 %:H-Troll.prf
 
-?:[EQU $RACE Dunadan]
+?:[EQU $RACE Дунадан]
 %:Dunadan.prf
 
-?:[EQU $RACE High-Elf]
+# A value in a condition ends at a space (process_pref_file_expr() in
+# src/files.c), so [EQU $RACE ...] cannot name "Высший Эльф".  Instead
+# the condition asks if $RACE sorts after "Высший" and before "Высший!"
+# (the byte after a space): only "Высший", a space and anything after
+# it does.
+?:[AND [GEQ $RACE Высший] [LEQ $RACE Высший!]]
 %:High-Elf.prf
 
-?:[EQU $RACE Kobold]
+?:[EQU $RACE Кобольд]
 %:Kobold.prf
 
 
 ##### Class Specific Subfiles #####
 
-?:[EQU $CLASS Warrior]
+#
+#   Воин         Warrior.prf        Вор          Rogue.prf
+#   Маг          Mage.prf           Следопыт     Ranger.prf
+#   Священник    Priest.prf         Паладин      Paladin.prf
+#
+
+?:[EQU $CLASS Воин]
 %:Warrior.prf
 
-?:[EQU $CLASS Mage]
+?:[EQU $CLASS Маг]
 %:Mage.prf
 
-?:[EQU $CLASS Priest]
+?:[EQU $CLASS Священник]
 %:Priest.prf
 
-?:[EQU $CLASS Rogue]
+?:[EQU $CLASS Вор]
 %:Rogue.prf
 
-?:[EQU $CLASS Ranger]
+?:[EQU $CLASS Следопыт]
 %:Ranger.prf
 
-?:[EQU $CLASS Paladin]
+?:[EQU $CLASS Паладин]
 %:Paladin.prf
 
 

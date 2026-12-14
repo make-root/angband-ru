@@ -500,7 +500,7 @@ bool object_info_out(const object_type *o_ptr)
 		if (something && text_out_hook == text_out_to_screen)
 			text_out("\n\n   ");
 
-		text_out(format("%s может имень скрытые возможности.", mest));
+		text_out(format("%s может иметь скрытые возможности.", mest));
 		something = TRUE;
 	}
 

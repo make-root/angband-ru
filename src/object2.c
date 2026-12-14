@@ -3315,7 +3315,7 @@ void drop_near(object_type *j_ptr, int chance, int y, int x)
 	if (!flag && !artifact_p(j_ptr))
 	{
 		/* Message */
-		msg_format("%s исчеза%ст.",
+		msg_format("%s исчеза%cт.",
 		           o_name, (plural ? 'ю' : 'е'));
 
 		/* Debug */

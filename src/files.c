@@ -2358,7 +2358,7 @@ errr file_character(cptr name, bool full)
 	{
 		i = message_num();
 		if (i > 15) i = 15;
-		text_fprintf(fff, "  [Последниее сообщения]\n\n");
+		text_fprintf(fff, "  [Последние сообщения]\n\n");
 		while (i-- > 0)
 		{
 			text_fprintf(fff, "> %s\n", message_str((s16b)i));

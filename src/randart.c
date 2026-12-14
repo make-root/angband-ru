@@ -672,6 +672,16 @@ static void build_prob(cptr learn)
 {
 	int c_prev, c_cur, c_next;
 
+	/*
+	 * Start from empty tables.  Every do_randart() calls this, and a new
+	 * character can be made in a process that already made the names
+	 * once (after death, or with -n over a savefile with random
+	 * artifacts): without this the counts would add up, and that
+	 * character would get other names than after its savefile is loaded.
+	 */
+	(void)memset(lprobs, 0, sizeof(lprobs));
+	(void)memset(ltotal, 0, sizeof(ltotal));
+
 	/* Build raw frequencies */
 	do
 	{
