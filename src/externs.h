@@ -646,6 +646,7 @@ extern void store_init(int which);
 /* util.c */
 extern errr path_parse(char *buf, size_t max, cptr file);
 extern errr path_build(char *buf, size_t max, cptr path, cptr file);
+extern errr path_build_text(char *buf, size_t max, cptr path, cptr file);
 extern FILE *my_fopen(cptr file, cptr mode);
 extern FILE *my_fopen_temp(char *buf, size_t max);
 extern errr my_fclose(FILE *fff);

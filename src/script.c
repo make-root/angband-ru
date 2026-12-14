@@ -642,7 +642,8 @@ void do_cmd_script(void)
 			/* Clear the prompt */
 			prt("", 0, 0);
 
-			path_build(buf, sizeof(buf), ANGBAND_DIR_SCRIPT, tmp);
+			/* The name is the game's text, the file name UTF-8 */
+			path_build_text(buf, sizeof(buf), ANGBAND_DIR_SCRIPT, tmp);
 
 			/* Execute the file */
 			script_do_file(buf);

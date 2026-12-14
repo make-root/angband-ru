@@ -482,7 +482,7 @@ is no need to configure or build the game first.
 | `test_locale` | `src/z-koi8.c`: `koi8_codeset_has_cyrillic()` of the names of character sets that macOS and glibc give, of other spellings and of names that are not in its list; `koi8_locale_has_cyrillic()` in the locales of this system: false in C and POSIX, true in the UTF-8 and Cyrillic locales, false in the others |
 | `test_line` | `src/z-koi8.c`: `koi8_line_from_utf8()`, which makes every line that `my_fgets()` reads from a text file (UTF-8) into KOI8-R: the byte order mark; tabs, with the tab stops counted in characters, not in bytes of UTF-8; control characters dropped; replaced characters and bad UTF-8; the limit of the length; KOI8-R lines, converted to UTF-8, give what the old `my_fgets()` gave for them |
 | `test_text` | `src/z-koi8.c`: `text_fprintf()`, `text_vfprintf()`, `text_fputs()` and `text_fputc()`, which write in UTF-8 the text files that the game reads back with `my_fgets()`: every byte, the Russian letters, ё and Ё, box drawing; ASCII as `fprintf()` writes it; widths and precisions count characters, not bytes of UTF-8; results longer than the buffer of the function (up to 100000 characters) written whole; the lines read back through `koi8_line_from_utf8()`; write errors and failed conversions reported as by `fprintf()` |
-| `test_wchar` | `src/z-koi8.c`: the characters of the terminal.  `koi8_to_ascii()` of all 256 bytes (the ASCII replacements, by the kind of each box drawing character, block and sign); `koi8_from_locale_wchar()` with a table made by the test; in the locales of this system, `koi8_locale_wchar_is_unicode()` and the table of `koi8_locale_wchars()`: every byte 0x80-0xFF is either its own character (printable, one cell, the code point where `wchar_t` is Unicode, bytes that iconv turns back into the same KOI8-R character, and for KOI8-R, CP1251 and ISO-8859-5 the right byte of every Russian letter) or its ASCII replacement; no letter is replaced in a Cyrillic locale; the number of replacements; the keyboard direction, `koi8_from_locale_wchar()`, gives every byte back; `koi8_locale_fputs()` (the messages on stderr) before `setlocale()` and in each locale: ASCII as it is, every other byte as the bytes of its wide character or its ASCII replacement, the letters as UTF-8, KOI8-R, CP1251 or `?`, a whole message against bytes written out, `EOF` on a stream open for reading only |
+| `test_wchar` | `src/z-koi8.c`: the characters of the terminal.  `koi8_to_ascii()` of all 256 bytes (the ASCII replacements, by the kind of each box drawing character, block and sign); `koi8_from_locale_wchar()` with a table made by the test; in the locales of this system, `koi8_locale_wchar_is_unicode()` and the table of `koi8_locale_wchars()`: every byte 0x80-0xFF is either its own character (printable, one cell, the code point where `wchar_t` is Unicode, bytes that iconv turns back into the same KOI8-R character, and for KOI8-R, CP1251 and ISO-8859-5 the right byte of every Russian letter) or its ASCII replacement; no letter is replaced in a Cyrillic locale; the number of replacements; the keyboard direction, `koi8_from_locale_wchar()`, gives every byte back; `koi8_locale_fputs()` (the messages on stderr) before `setlocale()` and in each locale: ASCII as it is, every other byte as the bytes of its wide character or its ASCII replacement, the letters as UTF-8, KOI8-R, CP1251 or `?`, a whole message against bytes written out, `EOF` on a stream open for reading only; `koi8_from_locale()` (the `-u<name>` argument) before `setlocale()` and in each locale: the way back of `koi8_locale_fputs()` for every byte, a message, a name with io and IO, ASCII as it is, in the UTF-8 locales the characters that KOI8-R lacks and bytes that are not UTF-8, no letters in a locale without them, a result cut short at every size |
 
 - The programs are compiled the way make compiles the game in `src/`:
   with GCC and `-finput-charset=UTF-8 -fexec-charset=KOI8-R` (see
@@ -769,6 +769,15 @@ level 1, in the town.
   no user ID, so another user copies it to `lib/save/$(id -u).Test` (in a
   container that runs as root: `0.Test`) and starts the game with
   `-uTest`.
+- A Russian `<name>` stays Russian: the file name is UTF-8 in any
+  locale (`-uАрагорн` gives `lib/save/501.Арагорн`).  The game reads
+  `-u<name>` in the character set of the locale, as the terminal sends
+  it (`koi8_from_locale()` in `src/z-koi8.c`), and keeps the name in
+  KOI8-R; `path_build_text()` in `src/util.c` turns it into the UTF-8
+  file name, as it does for `<name>.prf`, `<name>.txt` and the file
+  names typed in the game.  In `<name>` (and so in `<name>.prf` and
+  `<name>.txt`) a character that is not a letter or a digit becomes
+  `_`.
 - Running `birth-keys.txt` again gives another savefile, so the file is
   for load tests, not for comparison.  The game seeds its random number
   generator from the time and the process ID (`play_game()` in

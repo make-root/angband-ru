@@ -72,8 +72,11 @@ void user_name(char *buf, size_t len, int id)
 	/* Look up the user name */
 	if ((pw = getpwuid(id)))
 	{
-		/* Get the first 15 characters of the user name */
-		my_strcpy(buf, pw->pw_name, len);
+		/*
+		 * Get the user name, in KOI8-R, the game's text: it is in the
+		 * character set of the locale, as the "-u<name>" argument is
+		 */
+		(void)koi8_from_locale(buf, len, pw->pw_name);
 
 #ifdef CAPITALIZE_USER_NAME
 		/* Hack -- capitalize the user name */
@@ -346,6 +349,50 @@ errr my_fclose(FILE *fff)
 }
 
 #endif /* RISCOS */
+
+
+/*
+ * path_build() for a file name that is the game's text, in KOI8-R: a name
+ * that the player typed, or one made of the name of the character.
+ *
+ * The file names on disk are UTF-8, so file is converted to UTF-8 first
+ * (see "z-koi8.h"); path, a directory, is not converted.  A Russian name
+ * stays Russian.
+ *
+ * Return 0, or -1 if the path does not fit in max bytes (or the name
+ * alone in 1024 bytes): then buf is "", which no file has, rather than a
+ * path cut short, perhaps in the middle of a character.
+ */
+errr path_build_text(char *buf, size_t max, cptr path, cptr file)
+{
+	char name[1024];
+	char full[2048];
+
+	/* Paranoia */
+	if (!max) return (-1);
+
+	/* The name in UTF-8, whole */
+	if (koi8_to_utf8(name, sizeof(name), file) >= sizeof(name))
+	{
+		buf[0] = '\0';
+		return (-1);
+	}
+
+	/* The path */
+	(void)path_build(full, sizeof(full), path, name);
+
+	/* The whole path fits (and was not cut in full) */
+	if ((strlen(full) >= max) || (strlen(full) + 1 >= sizeof(full)))
+	{
+		buf[0] = '\0';
+		return (-1);
+	}
+
+	my_strcpy(buf, full, max);
+
+	/* Success */
+	return (0);
+}
 
 
 #ifdef HAVE_MKSTEMP

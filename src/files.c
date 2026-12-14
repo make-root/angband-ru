@@ -982,9 +982,14 @@ static errr process_pref_file_aux(cptr name)
 	/* Error */
 	if (err)
 	{
+		/* The path, UTF-8 on disk, in the game's text */
+		char path[1024];
+
+		(void)koi8_from_utf8(path, sizeof(path), name);
+
 		/* Print error message */
 		/* ToDo: Add better error messages */
-		msg_format("Ошибка %d в строке %d в файле '%s'.", err, line, name);
+		msg_format("Ошибка %d в строке %d в файле '%s'.", err, line, path);
 		msg_format("Не удалось понять '%s'", old);
 		message_flush();
 	}
@@ -1013,8 +1018,8 @@ errr process_pref_file(cptr name)
 	errr err = 0;
 
 
-	/* Build the filename */
-	path_build(buf, sizeof(buf), ANGBAND_DIR_PREF, name);
+	/* Build the filename (name is the game's text, the file name UTF-8) */
+	path_build_text(buf, sizeof(buf), ANGBAND_DIR_PREF, name);
 
 	/* Process the pref file */
 	err = process_pref_file_aux(buf);
@@ -1023,7 +1028,7 @@ errr process_pref_file(cptr name)
 	if (err < 1)
 	{
 		/* Build the filename */
-		path_build(buf, sizeof(buf), ANGBAND_DIR_USER, name);
+		path_build_text(buf, sizeof(buf), ANGBAND_DIR_USER, name);
 
 		/* Process the pref file */
 		err = process_pref_file_aux(buf);
@@ -2223,8 +2228,8 @@ errr file_character(cptr name, bool full)
 	/* Unused parameter */
 	(void)full;
 
-	/* Build the filename */
-	path_build(buf, sizeof(buf), ANGBAND_DIR_USER, name);
+	/* Build the filename (name is the game's text, the file name UTF-8) */
+	path_build_text(buf, sizeof(buf), ANGBAND_DIR_USER, name);
 
 	/* File type is "TEXT" */
 	FILE_TYPE(FILE_TYPE_TEXT);
@@ -2583,8 +2588,8 @@ bool show_file(cptr name, cptr what, int line, int mode)
 		/* Caption */
 		strnfmt(caption, sizeof(caption), "Справочный файл '%s'", name);
 
-		/* Build the filename */
-		path_build(path, sizeof(path), ANGBAND_DIR_HELP, name);
+		/* Build the filename (name is the game's text, the file name UTF-8) */
+		path_build_text(path, sizeof(path), ANGBAND_DIR_HELP, name);
 
 		/* Open the file */
 		fff = my_fopen(path, "r");
@@ -2597,7 +2602,7 @@ bool show_file(cptr name, cptr what, int line, int mode)
 		strnfmt(caption, sizeof(caption), "Информационный файл '%s'", name);
 
 		/* Build the filename */
-		path_build(path, sizeof(path), ANGBAND_DIR_INFO, name);
+		path_build_text(path, sizeof(path), ANGBAND_DIR_INFO, name);
 
 		/* Open the file */
 		fff = my_fopen(path, "r");
@@ -3027,8 +3032,11 @@ void process_player_name(bool sf)
 		strnfmt(temp, sizeof(temp), "%s.sv", op_ptr->base_name);
 #endif /* VM */
 
-		/* Build the filename */
-		path_build(savefile, sizeof(savefile), ANGBAND_DIR_SAVE, temp);
+		/*
+		 * Build the filename: the name is the game's text, KOI8-R, and the
+		 * file name UTF-8, so a Russian name stays Russian
+		 */
+		path_build_text(savefile, sizeof(savefile), ANGBAND_DIR_SAVE, temp);
 	}
 }
 
@@ -4992,8 +5000,8 @@ void html_screenshot(cptr name)
 
 	char buf[1024];
 
-	/* Build the filename */
-	path_build(buf, sizeof(buf), ANGBAND_DIR_USER, name);
+	/* Build the filename (name is the game's text, the file name UTF-8) */
+	path_build_text(buf, sizeof(buf), ANGBAND_DIR_USER, name);
 
 	/* File type is "TEXT" */
 	FILE_TYPE(FILE_TYPE_TEXT);
@@ -5004,7 +5012,12 @@ void html_screenshot(cptr name)
 	/* Oops */
 	if (!htm)
 	{
-		plog_fmt("Не удалось записать файл '%s'!", buf);
+		/* The path, UTF-8 on disk, in the game's text */
+		char path[1024];
+
+		(void)koi8_from_utf8(path, sizeof(path), buf);
+
+		plog_fmt("Не удалось записать файл '%s'!", path);
 		return;
 	}
 

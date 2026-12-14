@@ -249,11 +249,20 @@ static void change_path(cptr info)
 {
 	cptr s;
 
+	/*
+	 * The option for the messages below, in the game's text (KOI8-R): it
+	 * comes in the character set of the locale.  The path itself is used
+	 * as it is.
+	 */
+	char text[1024];
+
+	(void)koi8_from_locale(text, sizeof(text), info);
+
 	/* Find equal sign */
 	s = strchr(info, '=');
 
 	/* Verify equal sign */
-	if (!s) quit_fmt("Try '-d<what>=<path>' not '-d%s'", info);
+	if (!s) quit_fmt("Try '-d<what>=<path>' not '-d%s'", text);
 
 	/* Analyze */
 	switch (a_tolower((unsigned char)info[0]))
@@ -301,7 +310,7 @@ static void change_path(cptr info)
 		case 'e':
 		case 's':
 		{
-			quit_fmt("Restricted option '-d%s'", info);
+			quit_fmt("Restricted option '-d%s'", text);
 		}
 
 #else /* VERIFY_SAVEFILE */
@@ -347,7 +356,7 @@ static void change_path(cptr info)
 
 		default:
 		{
-			quit_fmt("Bad semantics in '-d%s'", info);
+			quit_fmt("Bad semantics in '-d%s'", text);
 		}
 	}
 }
@@ -626,8 +635,15 @@ int main(int argc, char *argv[])
 			{
 				if (!*arg) goto usage;
 
-				/* Get the savefile name */
-				my_strcpy(op_ptr->full_name, arg, sizeof(op_ptr->full_name));
+				/*
+				 * Get the savefile name: the name of the character, in
+				 * KOI8-R, the game's text.  The argument comes in the
+				 * character set of the locale, that of the terminal.
+				 * (process_player_name() makes the savefile name of it,
+				 * in UTF-8.)
+				 */
+				(void)koi8_from_locale(op_ptr->full_name,
+				                       sizeof(op_ptr->full_name), arg);
 				continue;
 			}
 

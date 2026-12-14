@@ -5,8 +5,8 @@
  * and UTF-8, the lines of the text files, writing text files in UTF-8,
  * the character classes and case of KOI8-R, whether the character set of
  * the locale has the Russian letters, the wide characters that show
- * KOI8-R text on the terminal, and messages to the terminal in the
- * character set of the locale.
+ * KOI8-R text on the terminal, and messages to the terminal and text from
+ * the command line in the character set of the locale.
  *
  * The game keeps its text in KOI8-R: one byte is one letter and one
  * cell of the screen.  Text comes in and goes out as UTF-8 (the files
@@ -25,8 +25,8 @@
  *              the hard sign.
  *
  * This module needs nothing from the game but "h-basic.h".  The
- * functions of the locale need wctomb(), mbtowc() and the POSIX
- * nl_langinfo() of the C library, those of the terminal also iswprint(),
+ * functions of the locale need wctomb(), mbtowc(), mbrtowc() and the
+ * POSIX nl_langinfo() of the C library, those of the terminal also iswprint(),
  * the X/Open wcwidth() and iconv(3) (in the C library of glibc, in
  * libiconv on macOS), and those that write files need vsnprintf() and
  * va_copy() of C99.
@@ -414,6 +414,38 @@ extern int koi8_from_locale_wchar(const wchar_t *table, wchar_t w);
  * Return a non-negative value, or EOF if writing failed.
  */
 extern int koi8_locale_fputs(cptr s, FILE *fp);
+
+
+/**** Text from the command line ****/
+
+/*
+ * Convert the string src, in the character set of the current locale
+ * (LC_CTYPE), to KOI8-R in dst, which has room for size bytes, and
+ * return the length of the whole result (without the final '\0').  The
+ * arguments of the command line come so, from the terminal: the name of
+ * the character of "-u<name>", for one.  This is the way back of
+ * koi8_locale_fputs().
+ *
+ * - mbrtowc() reads the characters of src.  ASCII is itself.
+ * - Where wchar_t is Unicode (koi8_locale_wchar_is_unicode()), any other
+ *   character is converted as by ucs_to_koi8_fallback(): a character
+ *   that KOI8-R does not have is replaced by a similar ASCII character
+ *   or '?'.
+ * - Where it is not (the single-byte locales of macOS), the character
+ *   is the byte whose own character it is in the table of
+ *   koi8_locale_wchars(), as by koi8_from_locale_wchar(), or else '?'.
+ * - Bytes that are not a character of the locale give '?', one for each
+ *   byte.  In a locale without the Russian letters no letter comes out:
+ *   in the C locale of glibc every byte 0x80-0xFF gives '?', in that of
+ *   macOS it is a character of Latin-1, which gives '?' or a sign.
+ * - Every character gives one byte, so the result never takes more
+ *   bytes than src.  At most size - 1 bytes of the result are written,
+ *   and then '\0', so the result is always terminated and never ends in
+ *   the middle of a character of src.  If the return value is size or
+ *   more, the result was cut.  If size is 0, nothing is written, and dst
+ *   may be NULL.  dst and src must not overlap.
+ */
+extern size_t koi8_from_locale(char *dst, size_t size, cptr src);
 
 
 #endif /* INCLUDED_Z_KOI8_H */

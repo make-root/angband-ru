@@ -10,6 +10,7 @@
  */
 
 #include "angband.h"
+#include "z-koi8.h"
 
 #include "init.h"
 #include "script.h"
@@ -529,8 +530,13 @@ static errr init_info(cptr filename, header *head)
 			/* Failure */
 			if (fd < 0)
 			{
+				/* The path, UTF-8 on disk, in the game's text */
+				char text[1024];
+
+				(void)koi8_from_utf8(text, sizeof(text), buf);
+
 				/* Complain */
-				plog_fmt("Cannot create the '%s' file!", buf);
+				plog_fmt("Cannot create the '%s' file!", text);
 
 				/* Continue */
 				return (0);
@@ -552,8 +558,13 @@ static errr init_info(cptr filename, header *head)
 		/* Failure */
 		if (fd < 0)
 		{
+			/* The path, UTF-8 on disk, in the game's text */
+			char text[1024];
+
+			(void)koi8_from_utf8(text, sizeof(text), buf);
+
 			/* Complain */
-			plog_fmt("Cannot write the '%s' file!", buf);
+			plog_fmt("Cannot write the '%s' file!", text);
 
 			/* Continue */
 			return (0);
@@ -1812,9 +1823,13 @@ void init_angband(void)
 	if (fd < 0)
 	{
 		char why[1024];
+		char text[1024];
+
+		/* The path, UTF-8 on disk, in the game's text */
+		(void)koi8_from_utf8(text, sizeof(text), buf);
 
 		/* Message */
-		strnfmt(why, sizeof(why), "Не удалось открыть файл '%s'!", buf);
+		strnfmt(why, sizeof(why), "Не удалось открыть файл '%s'!", text);
 
 		/* Crash and burn */
 		init_angband_aux(why);
@@ -1882,9 +1897,13 @@ void init_angband(void)
 		if (fd < 0)
 		{
 			char why[1024];
+			char text[1024];
+
+			/* The path, UTF-8 on disk, in the game's text */
+			(void)koi8_from_utf8(text, sizeof(text), buf);
 
 			/* Message */
-			strnfmt(why, sizeof(why), "Не удалось создать файл '%s'!", buf);
+			strnfmt(why, sizeof(why), "Не удалось создать файл '%s'!", text);
 
 			/* Crash and burn */
 			init_angband_aux(why);

@@ -4,8 +4,10 @@
  * Purpose: KOI8-R and Unicode -- the tables, conversion of strings
  * between KOI8-R and UTF-8, the lines of the text files, writing text
  * files in UTF-8, the character classes and case of KOI8-R, whether the
- * character set of the locale has the Russian letters, and the wide
- * characters that show KOI8-R text on the terminal.  See "z-koi8.h".
+ * character set of the locale has the Russian letters, the wide
+ * characters that show KOI8-R text on the terminal, and messages to the
+ * terminal and text from the command line in the character set of the
+ * locale.  See "z-koi8.h".
  *
  * Written for the UTF-8 version of the Russian translation.  It may be
  * copied and distributed on the same terms as the rest of the game.
@@ -1116,4 +1118,68 @@ int koi8_locale_fputs(cptr s, FILE *fp)
 	}
 
 	return (0);
+}
+
+
+/*
+ * Convert a string in the character set of the locale to KOI8-R
+ */
+size_t koi8_from_locale(char *dst, size_t size, cptr src)
+{
+	wchar_t table[KOI8_WCHARS];
+	bool unicode = koi8_locale_wchar_is_unicode();
+	mbstate_t state;
+	size_t left = strlen(src);
+	size_t len = 0;
+
+	/* The wide characters of the bytes, where wchar_t is not Unicode */
+	if (!unicode) (void)koi8_locale_wchars(table);
+
+	(void)memset(&state, 0, sizeof(state));
+
+	while (left)
+	{
+		wchar_t wc;
+		size_t n = mbrtowc(&wc, src, left, &state);
+		int c;
+
+		/* Not a character, or one cut short: one '?' for a byte */
+		if ((n == (size_t)-1) || (n == (size_t)-2) || (n == 0))
+		{
+			c = '?';
+			n = 1;
+			(void)memset(&state, 0, sizeof(state));
+		}
+
+		/* ASCII (wchar_t may be signed or not) */
+		else if ((unsigned long)wc < 0x80)
+		{
+			c = (int)wc;
+		}
+
+		/* A code point */
+		else if (unicode)
+		{
+			c = ucs_to_koi8_fallback((u32b)wc);
+		}
+
+		/* The wide character of a byte, or none */
+		else
+		{
+			c = koi8_from_locale_wchar(table, wc);
+			if (c < 0) c = '?';
+		}
+
+		/* Leave room for the final '\0' */
+		if (len + 1 < size) dst[len] = (char)c;
+
+		len++;
+		src += n;
+		left -= n;
+	}
+
+	/* Terminate */
+	if (size) dst[(len < size) ? len : size - 1] = '\0';
+
+	return (len);
 }

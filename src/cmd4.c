@@ -934,7 +934,7 @@ static errr option_dump(cptr fname)
 
 
 	/* Build the filename */
-	path_build(buf, sizeof(buf), ANGBAND_DIR_USER, fname);
+	path_build_text(buf, sizeof(buf), ANGBAND_DIR_USER, fname);
 
 	/* File type is "TEXT" */
 	FILE_TYPE(FILE_TYPE_TEXT);
@@ -1238,7 +1238,7 @@ static errr macro_dump(cptr fname)
 
 
 	/* Build the filename */
-	path_build(buf, sizeof(buf), ANGBAND_DIR_USER, fname);
+	path_build_text(buf, sizeof(buf), ANGBAND_DIR_USER, fname);
 
 	/* File type is "TEXT" */
 	FILE_TYPE(FILE_TYPE_TEXT);
@@ -1418,7 +1418,7 @@ static errr keymap_dump(cptr fname)
 
 
 	/* Build the filename */
-	path_build(buf, sizeof(buf), ANGBAND_DIR_USER, fname);
+	path_build_text(buf, sizeof(buf), ANGBAND_DIR_USER, fname);
 
 	/* File type is "TEXT" */
 	FILE_TYPE(FILE_TYPE_TEXT);
@@ -1946,7 +1946,7 @@ void do_cmd_visuals(void)
 			if (!askfor_aux(ftmp, sizeof(ftmp))) continue;
 
 			/* Build the filename */
-			path_build(buf, sizeof(buf), ANGBAND_DIR_USER, ftmp);
+			path_build_text(buf, sizeof(buf), ANGBAND_DIR_USER, ftmp);
 
 			/* Remove old attr/chars */
 			remove_old_dump(buf, mark);
@@ -2014,7 +2014,7 @@ void do_cmd_visuals(void)
 			if (!askfor_aux(ftmp, sizeof(ftmp))) continue;
 
 			/* Build the filename */
-			path_build(buf, sizeof(buf), ANGBAND_DIR_USER, ftmp);
+			path_build_text(buf, sizeof(buf), ANGBAND_DIR_USER, ftmp);
 
 			/* Remove old attr/chars */
 			remove_old_dump(buf, mark);
@@ -2082,7 +2082,7 @@ void do_cmd_visuals(void)
 			if (!askfor_aux(ftmp, sizeof(ftmp))) continue;
 
 			/* Build the filename */
-			path_build(buf, sizeof(buf), ANGBAND_DIR_USER, ftmp);
+			path_build_text(buf, sizeof(buf), ANGBAND_DIR_USER, ftmp);
 
 			/* Remove old attr/chars */
 			remove_old_dump(buf, mark);
@@ -2150,7 +2150,7 @@ void do_cmd_visuals(void)
 			if (!askfor_aux(ftmp, sizeof(ftmp))) continue;
 
 			/* Build the filename */
-			path_build(buf, sizeof(buf), ANGBAND_DIR_USER, ftmp);
+			path_build_text(buf, sizeof(buf), ANGBAND_DIR_USER, ftmp);
 
 			/* Remove old attr/chars */
 			remove_old_dump(buf, mark);
@@ -2632,7 +2632,7 @@ void do_cmd_colors(void)
 			if (!askfor_aux(ftmp, sizeof(ftmp))) continue;
 
 			/* Build the filename */
-			path_build(buf, sizeof(buf), ANGBAND_DIR_USER, ftmp);
+			path_build_text(buf, sizeof(buf), ANGBAND_DIR_USER, ftmp);
 
 			/* Remove old colors */
 			remove_old_dump(buf, mark);
