@@ -2806,7 +2806,7 @@ void do_cmd_version(void)
 {
 	/* Silly message */
 	msg_format("Вы играете в %s версии %s.  Введите '?' для дальнейшей информации.",
-	           VERSION_NAME, VERSION_STRING);
+	           VERSION_NAME, VERSION_LABEL);
 }
 
 

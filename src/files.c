@@ -2265,7 +2265,7 @@ errr file_character(cptr name, bool full)
 
 	/* Begin dump */
 	text_fprintf(fff, "  [%s %s Информация о герое]\n\n",
-	             VERSION_NAME, VERSION_STRING);
+	             VERSION_NAME, VERSION_LABEL);
 
 
 	/* Display player */

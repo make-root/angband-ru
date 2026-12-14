@@ -51,6 +51,18 @@
 
 
 /*
+ * Release label, shown to the player by the version command and in the
+ * character dump.  It names the UTF-8 port of the Russian 3.0.5r.
+ *
+ * VERSION_STRING stays "3.0.5r": it is written into the high score table,
+ * whose version field is only 8 bytes ("what" in "high_score"), so the
+ * label would not fit there.  It is also the value of "$VERSION" in pref
+ * file conditions, which players' pref files may test against "3.0.5r".
+ */
+#define VERSION_LABEL	"3.0.5r-utf8"
+
+
+/*
  * Current version numbers
  */
 #define VERSION_MAJOR	3
