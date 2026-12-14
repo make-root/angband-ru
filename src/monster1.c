@@ -420,7 +420,7 @@ static void describe_monster_drop(int r_idx, const monster_lore *l_ptr)
 			if (!p) sin = FALSE;
 
 			if (p) text_out(p);
-			text_out(" cокровищ");
+			text_out(" сокровищ");
 			if (n == 1) text_out("е");
 		}
 

@@ -2098,7 +2098,7 @@ static bool activate_object(object_type *o_ptr, bool *ident)
 
 			case ACT_LIGHTNING_BOLT:
 			{
-				msg_format("%s сыплет искрамиs...", o_name);
+				msg_format("%s сыплет искрами...", o_name);
 				if (!get_aim_dir(&dir)) return FALSE;
 				fire_bolt(GF_ELEC, dir, damroll(4, 8));
 				break;
