@@ -11,7 +11,7 @@ on macOS and Linux.
 | `tests/compare-asm.sh` | compares the assembly code of the UTF-8 C sources with that of the KOI8-R sources of a git revision |
 | `tests/unit/run.sh` | builds and runs the unit tests of C modules of the game, `tests/unit/test_*.c` |
 | `tests/birth-keys.txt` | keys for `ptyrun.py` that create a character, save the game and quit |
-| `tests/ref-raw/`, `tests/ref-save/` | reference data from the unmodified game (see "Reference data") |
+| `tests/ref-raw/`, `tests/ref-save/` | reference data from the unmodified game, with two typos of `lib/edit` fixed in task T6.2b (see "Reference data") |
 | `tests/linux/run.sh` | builds the game in a Linux container and runs tests there (see "Linux container") |
 
 Always run the game through `ptyrun.py`.  Started directly in the working
@@ -668,7 +668,9 @@ is not committed: `src/main.c` asks for the locale `ru_RU.KOI8-R`
 instead of `ru_RU.koi8r`.
 macOS knows only the first name; without the change the game stays in
 the C locale and cannot read its data (the first example under
-"Examples" above).
+"Examples" above).  Task T6.2b changed one byte in each of
+`object.raw` and `monster.raw` (see "Two typos fixed in task T6.2b"
+below).
 
 From task T3.1 on, the text files of `lib/` are UTF-8, and `my_fgets()`
 (`src/util.c`) converts every line to KOI8-R as it reads it, so the
@@ -684,6 +686,39 @@ data caches.
 | `tests/ref-raw/*.raw` | the 13 data caches `lib/data/*.raw`, with bytes 40-71 set to zero |
 | `tests/ref-raw/SHA256SUMS` | SHA-256 of these 13 files |
 | `tests/ref-save/501.Test` | the savefile made with `tests/birth-keys.txt` |
+
+### Two typos fixed in task T6.2b
+
+In two lines of `lib/edit` the translation had a Latin letter in place
+of a Cyrillic one.  Task T6.2b fixed them and replaced `object.raw` and
+`monster.raw` (and their lines in `SHA256SUMS`) with the files of the
+fixed game, bytes 40-71 set to zero as before.  Each file differs from
+the one of the unmodified game in one byte (counted from 0):
+
+| File | Byte | Unmodified game | From task T6.2b | Source line |
+|---|---|---|---|---|
+| `object.raw` | 48382 | 0x43, Latin `C` (`Cтабильности`) | 0xF3, KOI8-R `С` (`Стабильности`) | `lib/edit/object.txt`, `N:170`: the amulet of Sustenance |
+| `monster.raw` | 112490 | 0x63, Latin `c` (`Гигантcкий жук`) | 0xD3, KOI8-R `с` (`Гигантский жук`) | `lib/edit/monster.txt`, `D:` of monster 327, `жук смерти` (Death watch beetle) |
+
+The game keeps names and texts in KOI8-R, one byte a letter, so the
+length of the files and every other byte stayed the same.  The other 11
+files are still the ones task T0.3 made.  The savefile did not change:
+it stores the index of an object kind or a monster, not its name.
+
+The files of the unmodified game are in the git history, up to commit
+`51c8005`.  To see the difference:
+
+```
+OLD=$(mktemp -d)
+git archive 51c8005 tests/ref-raw | tar -x -C "$OLD"
+cmp -l "$OLD/tests/ref-raw/object.raw" tests/ref-raw/object.raw
+cmp -l "$OLD/tests/ref-raw/monster.raw" tests/ref-raw/monster.raw
+```
+
+`cmp -l` prints one line for each file: the byte counted from 1 and the
+old and new values in octal (`48383 103 363` and `112491 143 323`).
+`tests/compare-raw.sh DIR "$OLD/tests/ref-raw"` compares the files of a
+game in DIR with the old reference.
 
 ### Pointers in the .raw headers
 
@@ -716,6 +751,17 @@ git archive 094e877 | tar -x -C "$REF"
 (cd "$REF" &&
     LC_ALL=C sed -i.orig 's/ru_RU\.koi8r/ru_RU.KOI8-R/' src/main.c &&
     ./configure && make)
+python3 - "$REF/lib/edit" <<'EOF'
+import sys
+for name, old, new in [('object.txt', 'N:170:Cтабильности', 'N:170:Стабильности'),
+                       ('monster.txt', 'D:Гигантcкий', 'D:Гигантский')]:
+    path = sys.argv[1] + '/' + name
+    data = open(path, 'rb').read()
+    old, new = old.encode('koi8_r'), new.encode('koi8_r')
+    if data.count(old) != 1:
+        sys.exit(path + ': the typo is not there')
+    open(path, 'wb').write(data.replace(old, new))
+EOF
 tests/ptyrun.py --game "$REF/src/angband" --lib "$REF/lib" \
     --locale ru_RU.KOI8-R --encoding koi8-r \
     --keys-file tests/birth-keys.txt --timeout 60 \
@@ -731,6 +777,14 @@ tests/ptyrun.py --game "$REF/src/angband" --lib "$REF/lib" \
   with Apple clang on macOS too.
 - The commit has no `tests/`: `ptyrun.py`, `birth-keys.txt` and
   `compare-raw.sh` come from the working tree.
+- The `python3` script makes the two fixes of task T6.2b (see "Two
+  typos fixed in task T6.2b") in the copy.  The files of `lib/edit` are
+  KOI8-R in that commit, so the script works on bytes.  The commit has
+  no `.raw` files, and the game makes them from `lib/edit` on its first
+  run, so the fixes must come before it.  Without them the result
+  matches the reference of commit `51c8005`: `compare-raw.sh` reports
+  `same` for 11 files and `DIFFERENT` for `object.raw` (first difference
+  at byte 48382) and `monster.raw` (byte 112490).
 
 `tests/compare-raw.sh "$REF/run/data"` then reports `same` for all 13
 files: apart from the header pointers, the result does not change from

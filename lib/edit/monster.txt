@@ -4460,7 +4460,7 @@ B:BITE:HURT:5d4
 B:WAIL:TERRIFY:5d6
 F:MALE | WEIRD_MIND | BASH_DOOR
 F:ANIMAL
-D:Гигантcкий жук, издающий леденящие кровь звуки.
+D:Гигантский жук, издающий леденящие кровь звуки.
 
 N:328:огр$N2A-шаман$N2A
 G:O:G
