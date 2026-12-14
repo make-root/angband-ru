@@ -1,4 +1,12 @@
 /*
+ * NOT SUPPORTED since 3.0.5r-utf8.  This front-end is kept as it was,
+ * but it is not maintained or tested.  The game is built only with
+ * configure and the curses front-end (main-gcu.c), the only one that
+ * shows the KOI8-R text of the game in the character set of the
+ * terminal; see BUILDING.md.
+ */
+
+/*
  * File: main-ros.c
  *
  * Abstract: Support for RISC OS versions of Angband, including support

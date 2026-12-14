@@ -1,3 +1,9 @@
+# NOT SUPPORTED since 3.0.5r-utf8.  This makefile is kept as it was,
+# but it can no longer build the game: it does not list z-koi8.c, which
+# z-util.c needs, and the UTF-8 sources need GCC with the options
+# -finput-charset=UTF-8 -fexec-charset=KOI8-R.  The game is built only
+# with configure and the curses front-end (main-gcu.c); see BUILDING.md.
+
 # File: Makefile.osx
 
 # This is a (rather crude) Makefile for Mac OS X Carbon port of Angband.
