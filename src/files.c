@@ -10,6 +10,8 @@
 
 #include "angband.h"
 
+#include "z-koi8.h"
+
 
 
 /*
@@ -2194,6 +2196,9 @@ void display_player(int mode)
 /*
  * Hack -- Dump a character description file
  *
+ * The file is written in UTF-8: text_fprintf() here, and
+ * text_out_to_file() for the random object attributes.
+ *
  * XXX XXX XXX Allow the "full" flag to dump additional info,
  * and trigger its usage from various places in the code.
  */
@@ -2254,8 +2259,8 @@ errr file_character(cptr name, bool full)
 	text_out_file = fff;
 
 	/* Begin dump */
-	fprintf(fff, "  [%s %s Информация о герое]\n\n",
-	        VERSION_NAME, VERSION_STRING);
+	text_fprintf(fff, "  [%s %s Информация о герое]\n\n",
+	             VERSION_NAME, VERSION_STRING);
 
 
 	/* Display player */
@@ -2281,11 +2286,11 @@ errr file_character(cptr name, bool full)
 		buf[x] = '\0';
 
 		/* End the row */
-		fprintf(fff, "%s\n", buf);
+		text_fprintf(fff, "%s\n", buf);
 	}
 
 	/* Skip a line */
-	fprintf(fff, "\n");
+	text_fprintf(fff, "\n");
 
 	/* Display player */
 	display_player(1);
@@ -2310,11 +2315,11 @@ errr file_character(cptr name, bool full)
 		buf[x] = '\0';
 
 		/* End the row */
-		fprintf(fff, "%s\n", buf);
+		text_fprintf(fff, "%s\n", buf);
 	}
 
 	/* Skip a line */
-	fprintf(fff, "\n");
+	text_fprintf(fff, "\n");
 
 	/* Dump part of the screen */
 	for (y = 11; y < 20; y++)
@@ -2336,11 +2341,11 @@ errr file_character(cptr name, bool full)
 		buf[x] = '\0';
 
 		/* End the row */
-		fprintf(fff, "%s\n", buf);
+		text_fprintf(fff, "%s\n", buf);
 	}
 
 	/* Skip some lines */
-	fprintf(fff, "\n\n");
+	text_fprintf(fff, "\n\n");
 
 
 	/* If dead, dump last messages -- Prfnoff */
@@ -2348,84 +2353,84 @@ errr file_character(cptr name, bool full)
 	{
 		i = message_num();
 		if (i > 15) i = 15;
-		fprintf(fff, "  [Последниее сообщения]\n\n");
+		text_fprintf(fff, "  [Последниее сообщения]\n\n");
 		while (i-- > 0)
 		{
-			fprintf(fff, "> %s\n", message_str((s16b)i));
+			text_fprintf(fff, "> %s\n", message_str((s16b)i));
 		}
-		fprintf(fff, "\n\n");
+		text_fprintf(fff, "\n\n");
 	}
 
 	/* Dump the equipment */
 	if (p_ptr->equip_cnt)
 	{
-		fprintf(fff, "  [Экипировка]\n\n");
+		text_fprintf(fff, "  [Экипировка]\n\n");
 		for (i = INVEN_WIELD; i < INVEN_TOTAL; i++)
 		{
 			object_desc(o_name, sizeof(o_name), &inventory[i], TRUE, 3, PAD_IMEN);
-			fprintf(fff, "%c) %s\n",
-			        index_to_label(i), o_name);
+			text_fprintf(fff, "%c) %s\n",
+			             index_to_label(i), o_name);
 
 			/* Describe random object attributes */
 			identify_random_gen(&inventory[i]);
 		}
-		fprintf(fff, "\n\n");
+		text_fprintf(fff, "\n\n");
 	}
 
 	/* Dump the inventory */
-	fprintf(fff, "  [Инвентарь]\n\n");
+	text_fprintf(fff, "  [Инвентарь]\n\n");
 	for (i = 0; i < INVEN_PACK; i++)
 	{
 		if (!inventory[i].k_idx) break;
 
 		object_desc(o_name, sizeof(o_name), &inventory[i], TRUE, 3, PAD_IMEN);
-		fprintf(fff, "%c) %s\n",
-		        index_to_label(i), o_name);
+		text_fprintf(fff, "%c) %s\n",
+		             index_to_label(i), o_name);
 
 		/* Describe random object attributes */
 		identify_random_gen(&inventory[i]);
 	}
-	fprintf(fff, "\n\n");
+	text_fprintf(fff, "\n\n");
 
 
 	/* Dump the Home -- if anything there */
 	if (st_ptr->stock_num)
 	{
 		/* Header */
-		fprintf(fff, "  [Домашний инвентарь]\n\n");
+		text_fprintf(fff, "  [Домашний инвентарь]\n\n");
 
 		/* Dump all available items */
 		for (i = 0; i < st_ptr->stock_num; i++)
 		{
 			object_desc(o_name, sizeof(o_name), &st_ptr->stock[i], TRUE, 3, PAD_IMEN);
-			fprintf(fff, "%c) %s\n", I2A(i), o_name);
+			text_fprintf(fff, "%c) %s\n", I2A(i), o_name);
 
 			/* Describe random object attributes */
 			identify_random_gen(&st_ptr->stock[i]);
 		}
 
 		/* Add an empty line */
-		fprintf(fff, "\n\n");
+		text_fprintf(fff, "\n\n");
 	}
 
 
 	/* Dump options */
-	fprintf(fff, "  [Опции]\n\n");
+	text_fprintf(fff, "  [Опции]\n\n");
 
 	/* Dump options */
 	for (i = OPT_ADULT; i < OPT_MAX; i++)
 	{
 		if (option_desc[i])
 		{
-			fprintf(fff, "%-45s: %s (%s)\n",
-			        option_desc[i],
-			        op_ptr->opt[i] ? "вкл " : "выкл",
-			        option_text[i]);
+			text_fprintf(fff, "%-45s: %s (%s)\n",
+			             option_desc[i],
+			             op_ptr->opt[i] ? "вкл " : "выкл",
+			             option_text[i]);
 		}
 	}
 
 	/* Skip some lines */
-	fprintf(fff, "\n\n");
+	text_fprintf(fff, "\n\n");
 
 
 	/* Close it */
@@ -3237,10 +3242,10 @@ static void make_bones(void)
 			if (!fp) return;
 
 			/* Save the info */
-			fprintf(fp, "%s\n", op_ptr->full_name);
-			fprintf(fp, "%d\n", p_ptr->mhp);
-			fprintf(fp, "%d\n", p_ptr->prace);
-			fprintf(fp, "%d\n", p_ptr->pclass);
+			text_fprintf(fp, "%s\n", op_ptr->full_name);
+			text_fprintf(fp, "%d\n", p_ptr->mhp);
+			text_fprintf(fp, "%d\n", p_ptr->prace);
+			text_fprintf(fp, "%d\n", p_ptr->pclass);
 
 			/* Close and save the Bones file */
 			my_fclose(fp);
@@ -4885,16 +4890,16 @@ static void write_html_escape_char(FILE *htm, char c)
 	switch (c)
 	{
 		case '<':
-			fprintf(htm, "&lt;");
+			text_fprintf(htm, "&lt;");
 			break;
 		case '>':
-			fprintf(htm, "&gt;");
+			text_fprintf(htm, "&gt;");
 			break;
 		case '&':
-			fprintf(htm, "&amp;");
+			text_fprintf(htm, "&amp;");
 			break;
 		default:
-			fprintf(htm, "%c", c);
+			text_fprintf(htm, "%c", c);
 			break;
 	}
 }
@@ -5006,20 +5011,16 @@ void html_screenshot(cptr name)
 	/* Retrieve current screen size */
 	Term_get_size(&wid, &hgt);
 
-	fprintf(htm, "<HTML>\n");
-	fprintf(htm, "<HEAD>\n");
-	fprintf(htm, "<META NAME=\"GENERATOR\" Content=\"%s %d.%d.%d\">\n",
-	             VERSION_NAME, VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH);
-	/* Mega-Hack */
-#ifndef WINDOWS
-	fprintf(htm, "<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=koi8-r\">");
-#else /* WINDOWS */
-	fprintf(htm, "<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=windows-1251\">");
-#endif /* WINDOWS */
-	fprintf(htm, "<TITLE>%s</TITLE>\n", name);
-	fprintf(htm, "</HEAD>\n\n");
-	fprintf(htm, "<BODY TEXT=\"#FFFFFF\" BGCOLOR=\"#000000\">\n");
-	fprintf(htm, "<PRE><TT>\n");
+	text_fprintf(htm, "<HTML>\n");
+	text_fprintf(htm, "<HEAD>\n");
+	text_fprintf(htm, "<META NAME=\"GENERATOR\" Content=\"%s %d.%d.%d\">\n",
+	                  VERSION_NAME, VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH);
+	/* The text goes into the file in UTF-8 (text_fprintf()) */
+	text_fprintf(htm, "<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=utf-8\">");
+	text_fprintf(htm, "<TITLE>%s</TITLE>\n", name);
+	text_fprintf(htm, "</HEAD>\n\n");
+	text_fprintf(htm, "<BODY TEXT=\"#FFFFFF\" BGCOLOR=\"#000000\">\n");
+	text_fprintf(htm, "<PRE><TT>\n");
 
 	/* Dump the screen */
 	for (y = 0; y < hgt; y++)
@@ -5035,23 +5036,23 @@ void html_screenshot(cptr name)
 				/* From the default white to another color */
 				if (oa == TERM_WHITE)
 				{
-					fprintf(htm, "<FONT COLOR=\"#%02X%02X%02X\">",
-					        angband_color_table[a][1],
-					        angband_color_table[a][2],
-					        angband_color_table[a][3]);
+					text_fprintf(htm, "<FONT COLOR=\"#%02X%02X%02X\">",
+					             angband_color_table[a][1],
+					             angband_color_table[a][2],
+					             angband_color_table[a][3]);
 				}
 				/* From another color to the default white */
 				else if (a == TERM_WHITE)
 				{
-					fprintf(htm, "</FONT>");
+					text_fprintf(htm, "</FONT>");
 				}
 				/* Change colors */
 				else
 				{
-					fprintf(htm, "</FONT><FONT COLOR=\"#%02X%02X%02X\">",
-					        angband_color_table[a][1],
-					        angband_color_table[a][2],
-					        angband_color_table[a][3]);
+					text_fprintf(htm, "</FONT><FONT COLOR=\"#%02X%02X%02X\">",
+					             angband_color_table[a][1],
+					             angband_color_table[a][2],
+					             angband_color_table[a][3]);
 				}
 
 				/* Remember the last color */
@@ -5063,16 +5064,16 @@ void html_screenshot(cptr name)
 		}
 
 		/* End the row */
-		fprintf(htm, "\n");
+		text_fprintf(htm, "\n");
 	}
 
 	/* Close the last <font> tag if necessary */
-	if (a != TERM_WHITE) fprintf(htm, "</FONT>");
+	if (a != TERM_WHITE) text_fprintf(htm, "</FONT>");
 
-	fprintf(htm, "</TT></PRE>\n");
+	text_fprintf(htm, "</TT></PRE>\n");
 
-	fprintf(htm, "</BODY>\n");
-	fprintf(htm, "</HTML>\n");
+	text_fprintf(htm, "</BODY>\n");
+	text_fprintf(htm, "</HTML>\n");
 
 	/* Close it */
 	my_fclose(htm);

@@ -3278,6 +3278,9 @@ void text_out_to_screen(byte a, cptr str)
  * Hook function for text_out(). Make sure that text_out_file points
  * to an open text-file.
  *
+ * The text is written in UTF-8 (text_fputc()).  The columns count the
+ * characters of the game's KOI8-R text, not the bytes in the file.
+ *
  * Long lines will be wrapped at text_out_wrap, or at column 75 if that
  * is not set; or at a newline character.  Note that punctuation can
  * sometimes be placed one column beyond the wrap limit.
@@ -3315,7 +3318,7 @@ void text_out_to_file(byte a, cptr str)
 			/* Output the indent */
 			for (i = 0; i < text_out_indent; i++)
 			{
-				fputc(' ', text_out_file);
+				text_fputc(' ', text_out_file);
 				pos++;
 			}
 		}
@@ -3346,7 +3349,7 @@ void text_out_to_file(byte a, cptr str)
 			else
 			{
 				/* Begin a new line */
-				fputc('\n', text_out_file);
+				text_fputc('\n', text_out_file);
 
 				/* Reset */
 				pos = 0;
@@ -3370,7 +3373,7 @@ void text_out_to_file(byte a, cptr str)
 			ch = (a_isprint(s[n]) ? s[n] : ' ');
 
 			/* Write out the character */
-			fputc(ch, text_out_file);
+			text_fputc(ch, text_out_file);
 
 			/* Increment */
 			pos++;
@@ -3386,7 +3389,7 @@ void text_out_to_file(byte a, cptr str)
 		if (*s == '\n') s++;
 
 		/* Begin a new line */
-		fputc('\n', text_out_file);
+		text_fputc('\n', text_out_file);
 
 		/* Reset */
 		pos = 0;
