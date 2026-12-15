@@ -46,12 +46,15 @@
 #    when it crashes (make_gcc_wrapper), and makepkg runs up to eight
 #    times (natively up to three): after a failure with makepkg -e,
 #    which goes on in the src/ of the try before (make has deleted the
-#    file that it was making).  A crash in a test program of
-#    configure can change what configure finds without stopping the
-#    build, so under emulation configure runs once more (config.status
-#    --recheck, with the same options and flags) and a build whose
-#    results differ from that run counts as failed too; the next try
-#    starts from a clean src/ (makepkg -C).
+#    file that it was making, and keeps the objects that it made).  A
+#    crash in a test program of configure can change what configure
+#    finds without stopping the build, so under emulation configure
+#    runs once more (config.status --recheck, with the same options and
+#    flags), and a build counts as failed too when that run differs from
+#    any run of configure since the last clean src/ (makepkg -C): each
+#    try runs configure, and the objects of a try with -e may come from
+#    any of them.  The next try then starts from a clean src/.  The
+#    compiler warnings are counted over the same tries.
 # 3. The package: namcap finds no error (in the debuginfo package, if
 #    makepkg made one, only the link of the build-id to the program,
 #    which is in the other package); .PKGINFO (name, version,
@@ -243,9 +246,57 @@ check_pkgbuild() {
 	grep -q ' E: ' /test/out/namcap-PKGBUILD.txt && bad "namcap PKGBUILD found errors"
 }
 
+# check_configure FIRST LAST: under emulation, after try LAST made a
+# package: configure once more in the tree that makepkg built, with the
+# options and the flags of the build (config.status --recheck), and
+# compare its results with those of every try from FIRST (the last
+# clean -C) to LAST.  A try with -e runs configure again but keeps the
+# objects of the tries before, so the package is made of what all these
+# runs of configure found; a crash of qemu in a test program changes the
+# results of one of them.  A run of configure that did not finish (no
+# "creating ./config.status") wrote nothing that the build uses, and is
+# left out.  Fails if a run differs.
+check_configure() {
+	local first=$1 last=$2 res=/test/work/configure t n=0 st=0
+	(cd /test/build/src/"$NAME-$version" &&
+		as_user builder "${path[@]}" ./config.status --recheck) \
+		>"$res-recheck.log" 2>&1
+	configure_results <"$res-recheck.log" >"$res-recheck.txt"
+	if [ "$(grep -c . "$res-recheck.txt")" -le 20 ]; then
+		echo "  configure again (config.status --recheck) gave" \
+			"$(grep -c . "$res-recheck.txt") results:"
+		tail -n 5 "$res-recheck.log" | sed 's/^/    /'
+		return 1
+	fi
+	for t in $(seq "$first" "$last"); do
+		configure_results </test/out/makepkg-$t.log >"$res-$t.txt"
+		if ! grep -a -q '^configure: creating \./config\.status$' \
+			/test/out/makepkg-$t.log; then
+			[ -s "$res-$t.txt" ] && echo "  (configure of try $t did not" \
+				"finish: left out)"
+			continue
+		fi
+		n=$((n + 1))
+		diff "$res-$t.txt" "$res-recheck.txt" >"$res-$t.diff" && continue
+		echo "  configure of try $t found other things than configure" \
+			"again (< try $t, > again):"
+		sed 's/^/    /' "$res-$t.diff"
+		st=1
+	done
+	if [ "$n" = 0 ]; then
+		echo "  no finished run of configure in the logs of tries $first-$last"
+		return 1
+	fi
+	[ "$st" = 0 ] && echo "  configure again (config.status --recheck): the same" \
+		"$(grep -c . "$res-recheck.txt") results as configure of" \
+		"$([ "$first" = "$last" ] && echo "try $last" ||
+			echo "tries $first-$last ($n finished)")"
+	return $st
+}
+
 # build: step 2.  Sets pkgfile and debugfile.
 build() {
-	local how=$1 tries=3 try st log res=/test/work/configure f
+	local how=$1 tries=3 try first=1 st log f n
 	local -a opt path
 	step "2. makepkg -s (the user builder)"
 	path=()
@@ -259,6 +310,7 @@ build() {
 	opt=(-C)
 	for try in $(seq 1 "$tries"); do
 		log=/test/out/makepkg-$try.log
+		[ "${opt[*]}" = -C ] && first=$try
 		# -C: unpack the tarball into a clean src/; -e: go on in the src/
 		# of the try before, after a crash (make has deleted the file it
 		# was making); -f: write the package again.
@@ -273,24 +325,9 @@ build() {
 			continue
 		fi
 		[ "$how" = emulated ] || break
-		# configure once more in the tree that makepkg built, with the
-		# options and the flags of the build (config.status --recheck);
-		# a crash of qemu in a test program changes the results of one of
-		# the two runs.
-		configure_results <"$log" >"$res-build.txt"
-		(cd /test/build/src/"$NAME-$version" &&
-			as_user builder "${path[@]}" ./config.status --recheck) \
-			>"$res-recheck.log" 2>&1
-		configure_results <"$res-recheck.log" >"$res-recheck.txt"
-		if [ "$(grep -c . "$res-build.txt")" -gt 20 ] &&
-			diff "$res-build.txt" "$res-recheck.txt" >"$res.diff"; then
-			echo "  configure again (config.status --recheck): the same" \
-				"$(grep -c . "$res-build.txt") results"
-			break
-		fi
-		echo "  makepkg made a package, but configure found other things" \
-			"in a second run (< build, > again; try $try of $tries):"
-		sed 's/^/    /' "$res.diff"
+		check_configure "$first" "$try" && break
+		echo "  makepkg made a package (try $try of $tries), but it does not" \
+			"count: the next try starts from a clean src/ (-C)"
 		st=1
 		opt=(-C)
 	done
@@ -312,7 +349,22 @@ build() {
 			bad "makepkg did not check the SHA-256 of $tarball (${f##*/})"
 		grep -a -q -i 'Downloading' "$f" && bad "makepkg downloaded something (${f##*/})"
 	done
-	echo "  built (try $try); $(grep -a -c ': warning: ' "$log") compiler warnings"
+	# The compiler warnings of the build: those of every try since the
+	# last -C, as the objects of the tries before are used.  (A file whose
+	# compiler crashed after its warnings is compiled again, and its
+	# warnings count twice.)
+	n=0
+	for f in $(seq "$first" "$try"); do
+		n=$((n + $(grep -a -c ': warning: ' /test/out/makepkg-$f.log)))
+	done
+	if [ "$first" = "$try" ]; then
+		echo "  built (try $try); $n compiler warnings"
+	else
+		echo "  built (tries $first-$try: -C, then -e); $n compiler warnings" \
+			"($(for f in $(seq "$first" "$try"); do
+				grep -a -c ': warning: ' /test/out/makepkg-$f.log
+			done | paste -s -d + -))"
+	fi
 	[ "$how" = emulated ] && echo "  gcc crashed and ran again" \
 		"$(cat /test/out/makepkg-*.log /test/work/configure-recheck.log |
 			grep -a -c '^test-arch: gcc crashed') times in make (configure" \

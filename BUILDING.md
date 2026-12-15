@@ -862,12 +862,25 @@ namcap, pacman and the games) and the packages.
   Linux to compare with here (the RPM build compares with its native
   aarch64 build), so `configure` runs once more in the built tree
   (`config.status --recheck`, with the options, the flags and the
-  wrapper of the build), and a build whose results differ counts as
-  failed too; the next try starts from a clean `src/`.  The glibc of
-  Arch is newer than 2.42, so the games get the shim of `tcgetattr()`
-  with `LD_PRELOAD` (see "The Fedora packages").  The test takes about
-  twenty minutes this way (a build is four minutes or more, a
-  failed one included), and a few minutes on an x86_64 machine.
+  wrapper of the build).  Each try runs `configure` (`build()` of the
+  PKGBUILD), and a try with `-e` keeps the objects of the tries before
+  it, so the package is made of what every run of `configure` since the
+  last clean `src/` (`makepkg -C`) found: the results of each of these
+  runs must be those of the run in the built tree, or the build counts
+  as failed too, and the next try starts from a clean `src/` (a run of
+  `configure` that did not finish wrote nothing the build uses and is
+  left out).  The script resumes with `-e` rather than start from a
+  clean `src/` after every failure: most failures come at the final
+  link, after all the objects are made (there `lto-wrapper` runs
+  `/usr/bin/gcc` itself, not the wrapper), a build from a clean `src/`
+  takes four minutes or more here, and the check of every run of
+  `configure` covers the objects that are kept.  The compiler warnings
+  that the script reports are those of all these tries (about 12; a
+  file whose compiler crashed after its warnings counts them twice).
+  The glibc of Arch is newer than 2.42, so the games get the shim of
+  `tcgetattr()` with `LD_PRELOAD` (see "The Fedora packages").  The
+  test takes about twenty minutes this way (a build is four minutes or
+  more, a failed one included), and a few minutes on an x86_64 machine.
 
 
 ## Compiler options
