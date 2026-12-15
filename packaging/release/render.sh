@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Render the recipes of the packages that users build from the release
-# tarball, for publishing (task T9.2): the templates in git carry
+# tarball, for publishing (tasks T9.2, T9.3): the templates in git carry
 # placeholders (example.invalid) for the address of the tarball, the
 # home page and the maintainer, and no SHA-256; this script writes the
 # copies to publish, with these filled in, into dist/release/.  See
@@ -33,6 +33,12 @@
 #                      the address of the tarball in source and its
 #                      SHA-256 in sha256sums
 #   DIR/aur/.SRCINFO   what makepkg --printsrcinfo says of that PKGBUILD
+#   DIR/homebrew-tap/Formula/angband-ru.rb
+#                      packaging/homebrew/angband-ru.rb with homepage,
+#                      the address of the tarball in url and its SHA-256
+#                      in sha256 (a formula names no maintainer); the
+#                      directory homebrew-tap is the content of the git
+#                      repository of the tap
 #
 # makepkg runs in a container of the image archlinux:latest for
 # linux/amd64 (the official images of Arch Linux are only for x86_64; on
@@ -102,6 +108,51 @@ srcinfo() {
 		'mkdir /aur && cat >/aur/PKGBUILD && chown -R nobody: /aur && cd /aur &&
 		exec setpriv --reuid=nobody --regid=nobody --clear-groups \
 			env HOME=/aur makepkg --printsrcinfo' <"$1"
+}
+
+# render_homebrew TEMPLATE: DIR/homebrew-tap/Formula/angband-ru.rb.
+render_homebrew() {
+	local template=$1 out=$outdir/homebrew-tap/Formula tmp=$WORK/homebrew want
+	mkdir -p "$tmp" || exit 1
+	# Each of the three lines must be there once.  The address in url
+	# keeps its end, /<version>/<tarball>; only the base before it
+	# changes.
+	HOMEPAGE=$opt_homepage URL_BASE=$opt_url_base SHA=$sha \
+		PH_URL_BASE=$PH_URL_BASE awk '
+		/^  homepage "/ { $0 = "  homepage \"" ENVIRON["HOMEPAGE"] "\""; u++ }
+		/^  url "/ {
+			i = index($0, "\"" ENVIRON["PH_URL_BASE"] "/")
+			if (i == 0) { print "render: url has no " ENVIRON["PH_URL_BASE"] \
+				": " $0 > "/dev/stderr"; bad = 1 }
+			else $0 = substr($0, 1, i) ENVIRON["URL_BASE"] \
+				substr($0, i + 1 + length(ENVIRON["PH_URL_BASE"]))
+			s++
+		}
+		/^  sha256 "/ { $0 = "  sha256 \"" ENVIRON["SHA"] "\""; h++ }
+		{ print }
+		END {
+			if (u != 1 || s != 1 || h != 1) {
+				print "render: the formula has " u + 0 " homepage, " s + 0 \
+					" url and " h + 0 " sha256 lines, not one of each" > "/dev/stderr"
+				bad = 1
+			}
+			exit bad
+		}' "$template" >"$tmp/$NAME.rb" || die "cannot render the formula"
+	# The formula must say what was asked for, and its version must be
+	# that of the tarball.
+	for want in "homepage \"$opt_homepage\"" \
+		"url \"$opt_url_base/$version/$tarname\"" \
+		"version \"$version\"" \
+		"sha256 \"$sha\""; do
+		grep -q -x -F "  $want" "$tmp/$NAME.rb" ||
+			die "the formula has no '  $want'"
+	done
+	if command -v ruby >/dev/null 2>&1; then
+		ruby -c "$tmp/$NAME.rb" >/dev/null || die "the formula is not valid Ruby"
+	fi
+	mkdir -p "$out" || exit 1
+	mv -f "$tmp/$NAME.rb" "$out/$NAME.rb" || exit 1
+	say "wrote $out/$NAME.rb, SHA-256 $(sha256 "$out/$NAME.rb")"
 }
 
 # render_aur TEMPLATE: DIR/aur/PKGBUILD and .SRCINFO.
@@ -247,6 +298,12 @@ main() {
 	*example.invalid*)
 		say "note: placeholders (example.invalid): not for publishing" ;;
 	esac
+
+	template=$WORK/$NAME.rb.in
+	tar -xzOf "$tarball" "$base/packaging/homebrew/$NAME.rb" >"$template" 2>/dev/null &&
+		[ -s "$template" ] ||
+		die "$tarname has no $base/packaging/homebrew/$NAME.rb"
+	render_homebrew "$template"
 
 	template=$WORK/PKGBUILD.in
 	tar -xzOf "$tarball" "$base/packaging/arch/PKGBUILD" >"$template" 2>/dev/null &&

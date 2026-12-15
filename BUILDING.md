@@ -19,6 +19,7 @@ Contents:
 - The release tarball
 - The Fedora packages
 - The AUR package
+- The Homebrew formula
 - Compiler options
 - Text in the C sources
 - Unsupported ports
@@ -533,10 +534,11 @@ version of the game as `srcversion` for the tarball, the PKGBUILD as
 ### Rendering the recipes
 
 The recipes of the packages that users build from the published
-tarball, the `PKGBUILD` of the AUR package (see "The AUR package"), are
-templates in git: the address of the tarball, the home page and the
-maintainer are placeholders (`example.invalid`), and the SHA-256 of the
-tarball is not there (a file in the tarball cannot carry the checksum
+tarball, the `PKGBUILD` of the AUR package (see "The AUR package") and
+the formula of Homebrew (see "The Homebrew formula"), are templates in
+git: the address of the tarball, the home page and the maintainer are
+placeholders (`example.invalid`), and the SHA-256 of the tarball is not
+there (a file in the tarball cannot carry the checksum
 of the tarball).  `packaging/release/render.sh` writes the copies to
 publish into `dist/release/`, from the top of the git repository:
 
@@ -566,8 +568,15 @@ packaging/release/render.sh \
   without the network; the first time `docker build` downloads the
   image (about 580 MB).  The script checks that the `.SRCINFO` has the
   address, the SHA-256, the home page and the version (`pkgver`), and
-  prints the SHA-256 of what it wrote.  `--outdir DIR` writes into
-  `DIR` instead of `dist/release/`.
+  prints the SHA-256 of what it wrote.  It also writes
+  `dist/release/homebrew-tap/Formula/angband-ru.rb`, the formula with
+  `homepage`, the address in `url` and the SHA-256 in `sha256` (a
+  formula names no maintainer), and checks these lines and that the
+  `version` of the formula is that of the tarball (and, if there is a
+  `ruby`, its syntax); `homebrew-tap/` is the content of the git
+  repository of the tap.  The formula is rendered first and needs no
+  container.  `--outdir DIR` writes into `DIR` instead of
+  `dist/release/`.
 - **The placeholders** are the defaults:
   `https://example.invalid/angband-ru/releases`,
   `https://example.invalid/angband-ru` and `angband-ru packagers
@@ -881,6 +890,115 @@ namcap, pacman and the games) and the packages.
   `tcgetattr()` with `LD_PRELOAD` (see "The Fedora packages").  The
   test takes about twenty minutes this way (a build is four minutes or
   more, a failed one included), and a few minutes on an x86_64 machine.
+
+
+## The Homebrew formula
+
+Homebrew users build the game themselves, from a tap: a git repository
+of formulae of the publisher.  homebrew-core, the repository of
+Homebrew itself, takes only software under an open source license, and
+the license of the game is not one (see the license below).  A formula
+is a Ruby recipe: `brew install` downloads the release tarball, checks
+its SHA-256, builds the game on the machine of the user and installs it
+into the Cellar of Homebrew, with links into its prefix.
+`packaging/homebrew/angband-ru.rb` is the template, and
+`packaging/release/render.sh` writes the formula to publish,
+`dist/release/homebrew-tap/Formula/angband-ru.rb` (see "Rendering the
+recipes").  The directory `homebrew-tap/` is the content of the tap
+repository, which must be named `homebrew-<name>`, for example
+`github.com/USER/homebrew-angband-ru`; then the users run
+
+```
+brew tap USER/angband-ru
+brew install USER/angband-ru/angband-ru
+```
+
+The formula installs (`$(brew --prefix)` is `/opt/homebrew` on Apple
+silicon, `/usr/local` on Intel Macs):
+
+| File | What |
+|---|---|
+| `$(brew --prefix)/bin/angband-ru` | the program, a link into the Cellar |
+| `$(brew --prefix angband-ru)/share/angband-ru/lib/` | the lib folder, as `make install` puts it |
+| `$(brew --prefix angband-ru)/readme.txt`, `history.txt`, `COPYING.eng` | the documents and the license |
+
+- **The formula.**  `version "3.0.5r-utf8"` is given, because Homebrew
+  takes `8` for the version from the name of the tarball;
+  `depends_on "gcc" => :build`, `uses_from_macos "ncurses"` (the
+  ncurses of macOS; on Linux the formula `ncurses`) and `fails_with
+  :clang`.  With that, Homebrew compiles with the GCC of the formula
+  `gcc` (now `gcc-16`): its compiler selector tries clang, which the
+  formula refuses (`-fexec-charset`, see "Requirements"), then the
+  `gcc-N` programs, the version of the formula `gcc` first.  `install`
+  runs `./configure` with `std_configure_args` (`--prefix=` the keg
+  in the Cellar, and others) and `--enable-user-dirs
+  --with-libpath=#{pkgshare}/lib`, then `make` and `make install`
+  (see "Installing the game").  Homebrew copies `readme.txt`,
+  `history.txt` and `COPYING.eng` from the top of the tree into the
+  keg by itself.  The program uses only libraries of the system
+  (`otool -L`: `libncurses`, `libiconv`, `libSystem` in `/usr/lib`),
+  so GCC is needed only to build it.  The compiler wrapper of Homebrew
+  adds `-w`, so the build shows no warnings, and the program is built
+  for the version of macOS that runs (`minos` in `otool -l`).
+- **The license.**  `license :cannot_represent`.  The game has the
+  Moria/Angband license of `COPYING.eng` (copying and distribution only
+  for educational, research and not for profit purposes), with Lua
+  5.0.1 (MIT) and tolua built in.  Homebrew accepts only the SPDX
+  identifiers of its list and the symbols `:public_domain` and
+  `:cannot_represent`, not `LicenseRef-...`; `brew info` shows it as
+  `LicenseRef-Homebrew-cannot-represent`.
+- **The caveats**, which `brew install` and `brew info` print: the game
+  is in Russian, the command is `angband-ru`, the user directory is
+  `~/.angband/Angband-ru` (left by `brew uninstall`), and the terminal
+  must be UTF-8 or KOI8-R (`LC_ALL=ru_RU.KOI8-R angband-ru`).
+- **The test** of the formula (`brew test`) plays the installed
+  program in a pseudo-terminal of 80x24 (Ruby's `PTY`), in a UTF-8
+  locale, with `-du=` in the test directory and `-n`: the game builds
+  its data caches, shows the title screen, Escape goes on to the first
+  menu of the character creation and Ctrl-X quits there.  The test
+  checks that the game quit with the status 0, that the output has
+  the Russian text of the title screen and of the menu in UTF-8, and
+  that the user directory has a data cache for each of the 13 files of
+  `lib/edit` and the directories `save`, `apex` and `bone`.  It takes
+  about ten seconds.
+- **Trust.**  Newer versions of Homebrew load the formulae of a tap
+  that is not official only when the user trusts them (`brew trust`,
+  kept in `~/.homebrew/trust.json`).  `brew install` with the full name
+  `USER/NAME/angband-ru` trusts the formula by itself, so give that
+  name to the users.
+- **Tested** with Homebrew 7.0.21 and GCC 16.2 on macOS 26 on Apple
+  silicon only: an Intel Mac and Homebrew on Linux were not tested.  The
+  `.pkg` (see "The macOS package") and the formula can both be
+  installed on Apple silicon (`/usr/local/bin/angband-ru` and
+  `/opt/homebrew/bin/angband-ru`); they share the user directory, and
+  the command `angband-ru` runs the one that comes first in `PATH`.
+
+To check a rendered formula without publishing anything, put it into a
+local tap with the tarball at a `file://` address:
+
+```
+T=$(mktemp -d)
+packaging/release/render.sh --url-base "file://$T" --outdir "$T/out"
+mkdir "$T/3.0.5r-utf8" && cp dist/angband-ru-3.0.5r-utf8.tar.gz "$T/3.0.5r-utf8/"
+brew tap-new --no-git local/angband-ru-test
+cp "$T/out/homebrew-tap/Formula/angband-ru.rb" \
+    "$(brew --repository local/angband-ru-test)/Formula/"
+brew install --build-from-source local/angband-ru-test/angband-ru
+brew test local/angband-ru-test/angband-ru
+brew audit --strict --new local/angband-ru-test/angband-ru
+brew uninstall angband-ru
+brew untrust --formula local/angband-ru-test/angband-ru
+brew untap local/angband-ru-test
+```
+
+Set `HOMEBREW_NO_AUTO_UPDATE=1` and `HOMEBREW_NO_INSTALL_UPGRADE=1` to
+keep `brew install` from updating Homebrew and the formula `gcc`.  The
+first `brew test` and `brew audit` install the Ruby gems that these
+commands need (`minitest`, RuboCop and others) into Homebrew's
+`Library/Homebrew/vendor/bundle`, from rubygems.org.  `brew audit`
+finds nothing in the formula but the address of the home page, which
+it cannot reach while it is the placeholder (`example.invalid`).  The
+build takes about 15 seconds.
 
 
 ## Compiler options

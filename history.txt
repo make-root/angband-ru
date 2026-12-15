@@ -67,6 +67,14 @@
 	  PKGBUILD для публикации, с адресом архива и его контрольной
 	  суммой, пишет скрипт packaging/release/render.sh (подробнее - в
 	  readme.txt и BUILDING.md)
+	- Формула Homebrew для macOS (angband-ru, в отдельном tap):
+	  brew install собирает игру из того же архива исходников
+	  компилятором GCC из Homebrew, удаляется командой
+	  brew uninstall angband-ru. Шаблон -
+	  packaging/homebrew/angband-ru.rb; формулу для публикации, с
+	  адресом архива и его контрольной суммой, пишет тот же скрипт
+	  packaging/release/render.sh (подробнее - в readme.txt и
+	  BUILDING.md)
 	- Добавлены автоматические тесты (каталог tests/)
 	- Команда версии (V) и дамп персонажа показывают 3.0.5r-utf8
 
