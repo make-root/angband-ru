@@ -635,7 +635,7 @@ test_one() {
 
 host_main() {
 	local -a rels pkgs summary tree_files
-	local pkg rel st status=0 start t f
+	local pkg rel st status=0 start t f i
 	opt_delay=
 	while [ $# -gt 0 ]; do
 		case $1 in
@@ -661,12 +661,17 @@ host_main() {
 	[ ${#pkgs[@]} -gt 0 ] ||
 		die "usage: packaging/fedora/test-rpm.sh [--fedora N]... PACKAGE..."
 	[ ${#rels[@]} -gt 0 ] || rels=(44 45)
-	for pkg in "${pkgs[@]}"; do
+	for i in "${!pkgs[@]}"; do
+		pkg=${pkgs[$i]}
 		[ -f "$pkg" ] || die "no file $pkg"
 		case ${pkg##*/} in
 		"$NAME"-*.aarch64.rpm | "$NAME"-*.x86_64.rpm) ;;
 		*) die "not a package name $NAME-<version>-<release>.<aarch64|x86_64>.rpm: $pkg" ;;
 		esac
+		# An absolute path: test_one packs the package after tar -C
+		# "$WORK", so a relative one would be taken from $WORK.
+		pkgs[i]=$(cd "$(dirname "$pkg")" && pwd)/${pkg##*/} ||
+			die "cannot find the directory of $pkg"
 	done
 	for rel in "${rels[@]}"; do
 		case $rel in
