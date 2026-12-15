@@ -18,6 +18,7 @@ Contents:
 - The Ubuntu packages
 - The release tarball
 - The Fedora packages
+- The AUR package
 - Compiler options
 - Text in the C sources
 - Unsupported ports
@@ -476,9 +477,10 @@ most of it `apt-get` (python3 and the locales for the games).
 
 ## The release tarball
 
-The packages for Fedora (and those of Arch Linux and Homebrew, which
-build the game on the machine of the user) are built from a source
-tarball of the release, not from the git repository.
+The packages for Fedora, Arch Linux (the AUR) and Homebrew are built
+from a source tarball of the release, not from the git repository; the
+last two build the game on the machine of the user, from the published
+tarball.
 `packaging/release/make-tarball.sh` makes it, from the top of the git
 repository:
 
@@ -523,8 +525,55 @@ a separator, like `.`, so a later version such as `3.0.5r_utf8.1`
 sorts after it.  The other characters that RPM allows have a meaning:
 `~` sorts before the version without it (a pre-release), and `^` is a
 snapshot after it.  The file name of the RPM is then
-`angband-ru-3.0.5r_utf8-1.fc44.x86_64.rpm`; the spec file keeps the
-version of the game as `srcversion` for the tarball.
+`angband-ru-3.0.5r_utf8-1.fc44.x86_64.rpm`, that of the Arch package
+`angband-ru-3.0.5r_utf8-1-x86_64.pkg.tar.zst`; the spec file keeps the
+version of the game as `srcversion` for the tarball, the PKGBUILD as
+`_srcver`.
+
+### Rendering the recipes
+
+The recipes of the packages that users build from the published
+tarball, the `PKGBUILD` of the AUR package (see "The AUR package"), are
+templates in git: the address of the tarball, the home page and the
+maintainer are placeholders (`example.invalid`), and the SHA-256 of the
+tarball is not there (a file in the tarball cannot carry the checksum
+of the tarball).  `packaging/release/render.sh` writes the copies to
+publish into `dist/release/`, from the top of the git repository:
+
+```
+packaging/release/render.sh \
+    --url-base https://github.com/USER/angband-ru/releases/download \
+    --homepage https://github.com/USER/angband-ru \
+    --maintainer 'Your Name <you@example.org>'
+```
+
+- **The tarball.**  The script makes the release tarball of `HEAD` in
+  `dist/` first (`--rev REV` another revision; `--tarball FILE` uses a
+  tarball that is already there, such as the published one), and takes
+  the templates from the tarball, so that what it renders belongs to
+  the revision of the tarball.  The tarball must be published as
+  `URL-BASE/<version>/<tarball>`: above,
+  `.../releases/download/3.0.5r-utf8/angband-ru-3.0.5r-utf8.tar.gz`,
+  which on GitHub is the file `angband-ru-3.0.5r-utf8.tar.gz` of the
+  release with the tag `3.0.5r-utf8`.
+- **What it writes.**  `dist/release/aur/PKGBUILD`, the template with
+  the maintainer, `url`, the address in `source` and the SHA-256 in
+  `sha256sums`, and `dist/release/aur/.SRCINFO`, what `makepkg
+  --printsrcinfo` says of it (the AUR wants both).  makepkg runs in a
+  container of `archlinux:latest` for `linux/amd64` (Arch Linux has
+  official images only for x86_64; on Apple silicon through
+  emulation), as the user `nobody` (makepkg does not run as root),
+  without the network; the first time `docker build` downloads the
+  image (about 580 MB).  The script checks that the `.SRCINFO` has the
+  address, the SHA-256, the home page and the version (`pkgver`), and
+  prints the SHA-256 of what it wrote.  `--outdir DIR` writes into
+  `DIR` instead of `dist/release/`.
+- **The placeholders** are the defaults:
+  `https://example.invalid/angband-ru/releases`,
+  `https://example.invalid/angband-ru` and `angband-ru packagers
+  <angband-ru@example.invalid>`.  Files rendered with them are for the
+  tests (the script says so), not for publishing.  The values must not
+  contain quotes, `$`, `` ` `` or `\`, and the addresses no spaces.
 
 
 ## The Fedora packages
@@ -689,6 +738,136 @@ Ubuntu images, with an older glibc, have none either).  So where
 `LD_PRELOAD`, and says so.  The test of an x86_64 package takes
 about ten minutes for each release this way, an aarch64 package
 under two minutes.
+
+
+## The AUR package
+
+Arch Linux users build the game themselves, from the AUR (the Arch User
+Repository).  The AUR keeps only the recipe, a `PKGBUILD` with its
+`.SRCINFO`: makepkg on the machine of the user downloads the release
+tarball, checks its SHA-256, builds the game and makes the package,
+and pacman installs it.  `packaging/arch/PKGBUILD` is the template, and
+`packaging/release/render.sh` writes the files to publish,
+`dist/release/aur/PKGBUILD` and `.SRCINFO` (see "Rendering the
+recipes").  The package, `angband-ru-3.0.5r_utf8-1-x86_64.pkg.tar.zst`
+(or `-aarch64`), installs:
+
+| File | What |
+|---|---|
+| `/usr/bin/angband-ru` | the program |
+| `/usr/share/angband-ru/lib/` | the lib folder, as `make install` puts it |
+| `/usr/share/doc/angband-ru/readme.txt`, `history.txt` | the documents |
+| `/usr/share/licenses/angband-ru/COPYING.eng`, `LICENSE-Lua`, `LICENSE-tolua` | the licenses |
+
+These are the places of the Arch packaging guidelines: programs in
+`/usr/bin` (Arch has no `/usr/games`), data in `/usr/share/<name>`,
+licenses in `/usr/share/licenses/<name>`.  Nothing is setuid or
+setgid, and the package has no install script: the game writes only
+into the user directory, `~/.angband/Angband-ru` (see "Installing the
+game").
+
+- **The PKGBUILD.**  `pkgname=angband-ru`, `pkgver=3.0.5r_utf8` (see
+  "The versions in the packages"), `arch=('x86_64' 'aarch64')`,
+  `depends=('glibc' 'ncurses')` (namcap finds these two in the
+  program), no `makedepends`: GCC and make are in `base-devel`, which
+  every AUR build has.  `build()` runs `./configure --prefix=/usr
+  --enable-user-dirs --with-libpath=/usr/share/angband-ru/lib` and
+  `make` with the flags of `/etc/makepkg.conf` (`-O2`,
+  `_FORTIFY_SOURCE=3`, `-z now`, LTO and others; GCC gives about 12
+  warnings, of the original code and of Lua); `package()` runs `make
+  install DESTDIR=` and installs the documents and the licenses.
+  makepkg strips the program, and with the option `debug` of the
+  default `makepkg.conf` it makes the package `angband-ru-debug` too.
+- **The license.**  `license=('LicenseRef-Moria-Angband' 'MIT'
+  'LicenseRef-Tolua')`, as the `License` of the RPM (see "The Fedora
+  packages").  Arch Linux uses SPDX identifiers: namcap calls the old
+  `custom` an error ("not a valid SPDX license identifier"), and wants a
+  license file below `/usr/share/licenses/angband-ru/` for each
+  identifier that is not a common license (MIT is not one: its text
+  names the copyright holder).  So the package installs `COPYING.eng`,
+  and the notices of Lua 5.0.1 (the end of `src/lua/lua.h`) and of
+  tolua (the head of `src/lua/tolua.h`) as `LICENSE-Lua` and
+  `LICENSE-tolua`; the sources have no files of their own for them.
+- **namcap** finds no error in the PKGBUILD and the package.  It warns
+  `Potential non-FHS info page
+  (usr/share/angband-ru/lib/info/RusSyntax.txt)`: `lib/info` is a
+  folder of the game (the rules of the Russian grammar of its texts),
+  not GNU info pages.  In `angband-ru-debug` it calls the link of the
+  build-id to `/usr/bin/angband-ru` broken, because the program is in
+  the other package.
+- **Installing** from the AUR is `yay -S angband-ru` (or `paru`), or by
+  hand `git clone https://aur.archlinux.org/angband-ru.git`, then
+  `makepkg -si` in it (`readme.txt` tells the players).
+
+`packaging/arch/test-arch.sh` checks the rendered PKGBUILD with the
+release tarball in an Arch Linux container:
+
+```
+packaging/release/render.sh
+packaging/arch/test-arch.sh
+```
+
+(`test-arch.sh DIR` takes the `PKGBUILD` and `.SRCINFO` of `DIR`, and
+the tarball of the name in their `source` from `DIR` or `dist/`, or
+`--tarball FILE`; the SHA-256 must be that of the PKGBUILD.)  The
+container has no network: the tarball lies next to the PKGBUILD under
+the name of `source`, so makepkg must find it, download nothing and
+check its SHA-256 ("Passed").  The script checks that `makepkg
+--printsrcinfo` gives the `.SRCINFO`, runs namcap on the PKGBUILD,
+builds the package with `makepkg -s` as an ordinary user, runs namcap
+on the packages (an error fails the test, but for the build-id link of
+the debug package), checks `.PKGINFO` and the files of the package
+(owners, modes, paths), installs it with `pacman -U` and checks it
+with `pacman -Qkk`, compares the lib folder, the documents and
+`COPYING.eng` with the tarball, and plays the game as an ordinary user
+through `tests/ptyrun.py` (from the tarball), as `test-rpm.sh` does: in
+a KOI8-R terminal with `-du=`, and in a UTF-8 terminal with the
+default user directory `~/.angband/Angband-ru`.  The savefile, the
+high scores and the data caches (the same as `tests/ref-raw/`) must be
+in the user directory, and no other file of the container may change.
+Then `pacman -R angband-ru` must remove every file of the package and
+leave the user directory.  `--keep DIR` keeps the logs (of makepkg,
+namcap, pacman and the games) and the packages.
+
+- **The image.**  `packaging/arch/Dockerfile` is `archlinux:latest`
+  with `base-devel`, `namcap`, `python`, `diffutils` and the locales
+  `ru_RU.UTF-8` and `ru_RU.KOI8-R` (the glibc of Arch has the KOI8-R
+  converter).  The script builds it as `angband-ru-aur:x86_64` (the
+  first time it downloads Arch packages, a few minutes; about 1.5 GB),
+  from the image of `linux/amd64` by its digest, as for the other
+  packages.  The Arch image leaves out documents and locale data
+  (`NoExtract` in `/etc/pacman.conf`); the Dockerfile removes these
+  lines, so that pacman installs the documents of the package as on a
+  real system, and installs glibc again for the locales.  pacman
+  downloads in a sandbox restricted with seccomp, which qemu does not
+  support, so the Dockerfile runs it with `--disable-sandbox`.
+- **Only x86_64 is tested.**  Arch Linux has no official image for
+  aarch64 (Arch Linux ARM is a separate project), so the aarch64 build
+  of the PKGBUILD is not tested; it is the same `configure` and `make`
+  as on x86_64 and as in the aarch64 packages for Ubuntu and Fedora.
+- **x86_64 on Apple silicon** runs through the qemu 7.0 of Colima, as
+  the x86_64 RPM does, with the same troubles, here worse: the
+  compiler of Arch Linux (GCC 16, with `-g` and LTO) crashes often
+  under this qemu (a segmentation fault of `cc1`, `lto1` or the `gcc`
+  driver; once four builds of five in a row, once eight).  So under
+  emulation the build gets a wrapper of `gcc` in its `PATH` that runs
+  `/usr/bin/gcc` again, up to five times, when it dies of a signal or
+  ends with the status 4 of an internal compiler error (a real error
+  of the code ends with 1, every time); the script counts these
+  crashes.  makepkg itself runs up to eight times (natively three),
+  after a failure with `makepkg -e`, which goes on in the `src/` of the
+  try before.  A crash in a test program of `configure` can change
+  what it finds without stopping the build (seen: ncursesw "without
+  wide char support", no `mkdir`); there is no native build of Arch
+  Linux to compare with here (the RPM build compares with its native
+  aarch64 build), so `configure` runs once more in the built tree
+  (`config.status --recheck`, with the options, the flags and the
+  wrapper of the build), and a build whose results differ counts as
+  failed too; the next try starts from a clean `src/`.  The glibc of
+  Arch is newer than 2.42, so the games get the shim of `tcgetattr()`
+  with `LD_PRELOAD` (see "The Fedora packages").  The test takes about
+  twenty minutes this way (a build is four minutes or more, a
+  failed one included), and a few minutes on an x86_64 machine.
 
 
 ## Compiler options

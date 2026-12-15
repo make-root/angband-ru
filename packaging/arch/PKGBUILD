@@ -1,0 +1,62 @@
+# Maintainer: angband-ru packagers <angband-ru@example.invalid>
+#
+# The PKGBUILD of angband-ru for the Arch User Repository (task T9.2).
+# It builds the game from the release tarball of
+# packaging/release/make-tarball.sh.  This file is a template: the
+# maintainer above, url and the address in source are placeholders
+# (example.invalid), and sha256sums is a placeholder too.
+# packaging/release/render.sh writes the PKGBUILD to publish, with the
+# address of the release, the SHA-256 of the tarball and the maintainer,
+# and its .SRCINFO, into dist/release/aur/.  See "The AUR package" in
+# BUILDING.md.
+#
+# The version of the game is 3.0.5r-utf8 (VERSION_LABEL in
+# src/defines.h).  A pkgver cannot contain "-", so it is 3.0.5r_utf8:
+# the same with "_" in place of "-", as in the Version of the RPM.
+# _srcver is the version of the game, in the name of the tarball and of
+# its top directory.
+
+pkgname=angband-ru
+pkgver=3.0.5r_utf8
+_srcver=${pkgver//_/-}
+pkgrel=1
+pkgdesc='Russian translation of the dungeon exploration game Angband 3.0.5'
+arch=('x86_64' 'aarch64')
+url='https://example.invalid/angband-ru'
+# The game: the Moria/Angband license of COPYING.eng, which allows
+# copying and distribution only for educational, research and not for
+# profit purposes; SPDX has no identifier for it.  Built into the
+# program: Lua 5.0.1 (MIT) and tolua, in src/lua.  The same as the
+# License of the RPM; package() installs a license file for each.
+license=('LicenseRef-Moria-Angband' 'MIT' 'LicenseRef-Tolua')
+depends=('glibc' 'ncurses')
+source=("https://example.invalid/angband-ru/releases/${_srcver}/${pkgname}-${_srcver}.tar.gz")
+sha256sums=('SHA-256-OF-THE-RELEASE-TARBALL')
+
+build() {
+  cd "${pkgname}-${_srcver}"
+  # --enable-user-dirs: the game only reads its lib folder and writes
+  # into the user directory of each user, ~/.angband/Angband-ru; no
+  # setgid.  The lib folder is built into the program, and the program
+  # is installed as angband-ru.
+  ./configure --prefix=/usr --enable-user-dirs \
+    --with-libpath="/usr/share/${pkgname}/lib"
+  make
+}
+
+package() {
+  cd "${pkgname}-${_srcver}"
+  make DESTDIR="${pkgdir}" install
+  install -Dm644 -t "${pkgdir}/usr/share/doc/${pkgname}" readme.txt history.txt
+  install -Dm644 -t "${pkgdir}/usr/share/licenses/${pkgname}" COPYING.eng
+  # Lua and tolua have their notices only in their sources: the end of
+  # src/lua/lua.h, the head of src/lua/tolua.h.
+  sed -n '/^\* Copyright (C) 1994-2003 Tecgraf/,/^\* SOFTWARE OR THE USE/s/^\* \{0,1\}//p' \
+    src/lua/lua.h >"${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-Lua"
+  sed -n '1,/enhancements, or modifications/p' src/lua/tolua.h \
+    >"${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-tolua"
+  grep -q 'Permission is hereby granted' \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-Lua"
+  grep -q 'This code is free software' \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-tolua"
+}

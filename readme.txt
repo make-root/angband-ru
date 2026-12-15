@@ -212,6 +212,56 @@ KOI8-R из пакета glibc-gconv-extra (без него вместо рус�
 больше не нужны, удалите их сами.
 
 
+=== Установка на Arch Linux из AUR ===
+
+Для Arch Linux игра есть в AUR (Arch User Repository): пакет
+angband-ru. В AUR лежит только рецепт сборки, файл PKGBUILD: программа
+makepkg на вашем компьютере скачивает архив исходников, проверяет его
+контрольную сумму, собирает игру и делает из нее пакет, а pacman его
+ставит. Для сборки нужны пакеты base-devel (компилятор, make) и git:
+
+	$ sudo pacman -S --needed base-devel git
+
+С помощником AUR, например yay или paru, установка - одна команда:
+
+	$ yay -S angband-ru
+
+Без помощника:
+
+	$ git clone https://aur.archlinux.org/angband-ru.git
+	$ cd angband-ru
+	$ makepkg -si
+
+makepkg запускается от имени обычного пользователя, не root (пароль
+sudo он спросит сам): ключ -s ставит недостающие зависимости (ncurses),
+-i - собранный пакет. Перед сборкой стоит прочитать PKGBUILD: это
+скрипт, который выполнится на вашем компьютере. Пакет ставит:
+	- программу - /usr/bin/angband-ru;
+	- файлы игры - в /usr/share/angband-ru/lib;
+	- описание (этот файл) и историю изменений - в
+	  /usr/share/doc/angband-ru, лицензии - в
+	  /usr/share/licenses/angband-ru.
+Рецепт годится для процессоров x86-64 (x86_64) и ARM (aarch64, Arch
+Linux ARM), но проверен только на x86_64 (как его проверить - см.
+BUILDING.md, раздел "The AUR package").
+
+Запускайте игру командой angband-ru. Свои сохраненные игры и настройки
+она хранит в ~/.angband/Angband-ru, как описано выше. Для терминала в
+кодировке KOI8-R нужна локаль ru_RU.KOI8-R: уберите "#" в начале строки
+"ru_RU.KOI8-R KOI8-R" в файле /etc/locale.gen и выполните
+sudo locale-gen.
+
+Новую версию ставит yay -Syu (или paru -Syu); без помощника - git pull
+в каталоге angband-ru и снова makepkg -si.
+
+Удаление:
+
+	$ sudo pacman -R angband-ru
+
+Каталоги ~/.angband/Angband-ru с сохраненными играми остаются; если они
+больше не нужны, удалите их сами.
+
+
 === Терминал и кодировка ===
 
 Кодировку терминала игра берет из локали (переменные LC_ALL, LC_CTYPE,

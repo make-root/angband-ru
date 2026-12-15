@@ -60,6 +60,13 @@
 	  angband-ru-3.0.5r-utf8.tar.gz, который делает скрипт
 	  packaging/release/make-tarball.sh (подробнее - в readme.txt и
 	  BUILDING.md)
+	- Пакет для Arch Linux в AUR (angband-ru, x86_64 и aarch64):
+	  makepkg собирает его из того же архива исходников, пакет ставит
+	  игру в /usr/bin/angband-ru и /usr/share/angband-ru, удаляется
+	  командой pacman -R angband-ru. Рецепт - packaging/arch/PKGBUILD;
+	  PKGBUILD для публикации, с адресом архива и его контрольной
+	  суммой, пишет скрипт packaging/release/render.sh (подробнее - в
+	  readme.txt и BUILDING.md)
 	- Добавлены автоматические тесты (каталог tests/)
 	- Команда версии (V) и дамп персонажа показывают 3.0.5r-utf8
 
