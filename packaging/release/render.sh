@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# Render the recipes of the packages that users build from the release
-# tarball, for publishing (tasks T9.2, T9.3): the templates in git carry
-# placeholders (example.invalid) for the address of the tarball, the
-# home page and the maintainer, and no SHA-256; this script writes the
-# copies to publish, with these filled in, into dist/release/.  See
+# Render the recipes of the packages that are built from the release
+# tarball, for publishing (tasks T9.2, T9.3, T9.4): the templates in git
+# carry placeholders (example.invalid) for the address of the tarball,
+# the home page and the maintainer, and no SHA-256; this script writes
+# the copies to publish, with these filled in, into dist/release/.  See
 # "Rendering the recipes" in BUILDING.md.
 #
 # Usage: packaging/release/render.sh [options]
@@ -39,6 +39,13 @@
 #                      in sha256 (a formula names no maintainer); the
 #                      directory homebrew-tap is the content of the git
 #                      repository of the tap
+#   DIR/fedora/angband-ru.spec
+#                      packaging/fedora/angband-ru.spec with the home page
+#                      in URL, the address of the tarball in Source0 and
+#                      the maintainer in the head line of the changelog
+#                      entry; packaging/fedora/build-rpm.sh --spec builds
+#                      the packages with it (packaging/release/
+#                      make-release.sh does)
 #
 # makepkg runs in a container of the image archlinux:latest for
 # linux/amd64 (the official images of Arch Linux are only for x86_64; on
@@ -50,7 +57,7 @@
 # The defaults are the placeholders of the templates, so the files
 # rendered without options are for tests, not for publishing.  The
 # values must not contain quotes, "$", "`", "\" or spaces (the
-# maintainer may have spaces).
+# maintainer may have spaces), and the maintainer no "%".
 #
 # Exit status: 0 the files were written, 1 an error.
 
@@ -155,6 +162,68 @@ render_homebrew() {
 	say "wrote $out/$NAME.rb, SHA-256 $(sha256 "$out/$NAME.rb")"
 }
 
+# render_fedora TEMPLATE: DIR/fedora/angband-ru.spec.
+render_fedora() {
+	local template=$1 out=$outdir/fedora tmp=$WORK/fedora want
+	local url_base=${opt_url_base//%/%%} homepage=${opt_homepage//%/%%}
+	mkdir -p "$tmp" || exit 1
+	# URL and Source0 must be there once, and the placeholder of the
+	# maintainer in the head line of a changelog entry ("* DATE NAME
+	# <ADDRESS> - VERSION-RELEASE") at least once.  The address in Source0
+	# keeps its end, /%{srcversion}/%{name}-%{srcversion}.tar.gz; only the
+	# base before it changes.  A "%" in an address is "%%" in a spec file.
+	MAINTAINER=$opt_maintainer HOMEPAGE=$homepage URL_BASE=$url_base \
+		PH_URL_BASE=$PH_URL_BASE PH_MAINTAINER=$PH_MAINTAINER awk '
+		/^URL:[ \t]/ {
+			match($0, /^URL:[ \t]+/)
+			$0 = substr($0, 1, RLENGTH) ENVIRON["HOMEPAGE"]; u++
+		}
+		/^Source0:[ \t]/ {
+			match($0, /^Source0:[ \t]+/)
+			rest = substr($0, RLENGTH + 1)
+			if (index(rest, ENVIRON["PH_URL_BASE"] "/") != 1) {
+				print "render: Source0 has no " ENVIRON["PH_URL_BASE"] ": " \
+					$0 > "/dev/stderr"; bad = 1
+			} else $0 = substr($0, 1, RLENGTH) ENVIRON["URL_BASE"] \
+				substr(rest, length(ENVIRON["PH_URL_BASE"]) + 1)
+			s++
+		}
+		/^%changelog/ { c = 1 }
+		c && /^\* / && (i = index($0, " " ENVIRON["PH_MAINTAINER"] " - ")) {
+			$0 = substr($0, 1, i) ENVIRON["MAINTAINER"] \
+				substr($0, i + 1 + length(ENVIRON["PH_MAINTAINER"])); m++
+		}
+		{ print }
+		END {
+			if (u != 1 || s != 1 || m < 1) {
+				print "render: the spec file has " u + 0 " URL, " s + 0 \
+					" Source0 and " m + 0 " changelog lines of the" \
+					" maintainer, not one of each" > "/dev/stderr"
+				bad = 1
+			}
+			exit bad
+		}' "$template" >"$tmp/$NAME.spec" || die "cannot render the spec file"
+	# The spec file must say what was asked for, and its version must be
+	# that of the tarball.
+	want="%global srcversion $version"
+	grep -q -x -F "$want" "$tmp/$NAME.spec" || die "the spec file has no '$want'"
+	grep -q -E "^URL:[[:space:]]+$(ere "$homepage")\$" "$tmp/$NAME.spec" ||
+		die "the spec file has no URL $homepage"
+	grep -q -E "^Source0:[[:space:]]+$(ere "$url_base/%{srcversion}/%{name}-%{srcversion}.tar.gz")\$" \
+		"$tmp/$NAME.spec" || die "the spec file has no Source0 $url_base/..."
+	grep -q -F "$opt_maintainer - ${version//-/_}-" "$tmp/$NAME.spec" ||
+		die "the changelog of the spec file has no '$opt_maintainer'"
+	mkdir -p "$out" || exit 1
+	mv -f "$tmp/$NAME.spec" "$out/$NAME.spec" || exit 1
+	say "wrote $out/$NAME.spec, SHA-256 $(sha256 "$out/$NAME.spec")"
+}
+
+# ere STRING: STRING with the special characters of an extended regular
+# expression escaped.
+ere() {
+	printf '%s\n' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g'
+}
+
 # render_aur TEMPLATE: DIR/aur/PKGBUILD and .SRCINFO.
 render_aur() {
 	local template=$1 out=$outdir/aur tmp=$WORK/aur f want have
@@ -251,8 +320,8 @@ main() {
 	check_url --url-base "$opt_url_base"
 	check_url --homepage "$opt_homepage"
 	case $opt_maintainer in
-	*[\"\'\$\`\\]* | *[[:cntrl:]]*)
-		die "--maintainer: no quotes, \$, \`, \\ or control characters: $opt_maintainer" ;;
+	*[\"\'\$\`\\%]* | *[[:cntrl:]]*)
+		die "--maintainer: no quotes, %, \$, \`, \\ or control characters: $opt_maintainer" ;;
 	?*" <"?*@?*">") ;;
 	*) die "--maintainer must be \"NAME <ADDRESS>\": $opt_maintainer" ;;
 	esac
@@ -304,6 +373,12 @@ main() {
 		[ -s "$template" ] ||
 		die "$tarname has no $base/packaging/homebrew/$NAME.rb"
 	render_homebrew "$template"
+
+	template=$WORK/$NAME.spec.in
+	tar -xzOf "$tarball" "$base/packaging/fedora/$NAME.spec" >"$template" 2>/dev/null &&
+		[ -s "$template" ] ||
+		die "$tarname has no $base/packaging/fedora/$NAME.spec"
+	render_fedora "$template"
 
 	template=$WORK/PKGBUILD.in
 	tar -xzOf "$tarball" "$base/packaging/arch/PKGBUILD" >"$template" 2>/dev/null &&

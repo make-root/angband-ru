@@ -103,6 +103,36 @@ configure --prefix и --with-libpath, подробнее - в BUILDING.md).
 ~/.angband/Angband-ru/save/ под тем же именем.
 
 
+=== Готовые пакеты ===
+
+Чтобы не собирать игру самому, можно поставить ее из пакета. Пакеты и
+архив исходников выкладываются вместе, на странице выпуска (релиза)
+3.0.5r-utf8 - ее адрес сообщает тот, кто выкладывает игру:
+	- macOS (Mac с процессором Apple, macOS 11 и новее) -
+	  angband-ru-3.0.5r-utf8-macos-arm64.pkg;
+	- Ubuntu 22.04 и новее - angband-ru_3.0.5r-utf8-1_amd64.deb и
+	  angband-ru_3.0.5r-utf8-1_arm64.deb;
+	- Fedora 44 и новее - angband-ru-3.0.5r_utf8-1.fc44.x86_64.rpm и
+	  angband-ru-3.0.5r_utf8-1.fc44.aarch64.rpm;
+	- Arch Linux - пакет angband-ru в AUR (собирается из архива
+	  исходников на вашем компьютере);
+	- macOS с Homebrew - формула angband-ru в отдельном tap (тоже
+	  собирается из архива исходников).
+Как ставить и удалять каждый из них - в разделах ниже. Все пакеты ставят
+игру как команду angband-ru и хранят сохраненные игры и настройки в
+~/.angband/Angband-ru.
+
+Рядом с пакетами лежит файл SHA256SUMS с контрольными суммами. Проверить
+скачанные файлы можно в каталоге, куда они скачаны вместе с SHA256SUMS:
+
+	$ shasum -a 256 -c --ignore-missing SHA256SUMS     # macOS
+	$ sha256sum -c --ignore-missing SHA256SUMS         # Linux
+
+Для каждого скачанного файла должно быть написано OK. Все пакеты
+одного выпуска собирает скрипт packaging/release/make-release.sh (как
+выложить выпуск - по-английски, в файле PUBLISHING.md).
+
+
 === Установка на macOS из пакета ===
 
 Для компьютеров Mac с процессором Apple (M1 и новее) и macOS 11 или
@@ -279,8 +309,12 @@ sudo locale-gen.
 репозиторий github.com/<пользователь>/homebrew-<имя>; его сообщает тот,
 кто выкладывает игру. Полное имя формулы во второй команде нужно,
 чтобы Homebrew ей доверял: формулы из сторонних tap он без этого не
-загружает. Формула ставит (каталог Homebrew - /opt/homebrew на Mac с
-процессором Apple, /usr/local на Mac с процессором Intel):
+загружает. Можно и разрешить их заранее командой
+brew trust --formula <пользователь>/<имя>/angband-ru (или
+brew trust --tap <пользователь>/<имя> - для всего tap).
+
+Формула ставит (каталог Homebrew - /opt/homebrew на Mac с процессором
+Apple, /usr/local на Mac с процессором Intel):
 	- программу - /opt/homebrew/bin/angband-ru;
 	- файлы игры - в /opt/homebrew/opt/angband-ru/share/angband-ru/lib;
 	- описание (этот файл), историю изменений и лицензию - в

@@ -13,6 +13,10 @@
 #   --rev REV      the git revision to build (default HEAD)
 #   --outdir DIR   write the packages into DIR (default: dist/ of the
 #                  repository)
+#   --maintainer "NAME <ADDRESS>"
+#                  the maintainer of the packages, in the Maintainer
+#                  field and in the changelog (default: that of
+#                  packaging/ubuntu/control, a placeholder)
 #   --keep DIR     keep the logs in DIR (must not exist): for every
 #                  architecture build-ARCH.log (configure, make, make
 #                  install, the package tools) and lintian-ARCH.txt
@@ -33,7 +37,9 @@
 # used: packaging/ubuntu/control (the package fields, as in a Debian
 # source package), changelog (the version of the package and
 # changelog.Debian.gz) and copyright (the head of the copyright file,
-# then COPYING.eng).
+# then COPYING.eng).  With --maintainer the copies of control and
+# changelog in the container get that maintainer (the files in git keep
+# the placeholder angband-ru packagers <angband-ru@example.invalid>).
 #
 # In the container: ./configure --enable-user-dirs --prefix=/usr
 # --bindir=/usr/games --with-libpath=/usr/share/games/angband-ru/lib
@@ -64,10 +70,11 @@ usage() {
 # Inside the container
 # ---------------------------------------------------------------------------
 
-# container_build ARCH: build the package for ARCH from /work/tree into
-# /work/out.  The log of the tools goes to /work/out/build.log.
+# container_build ARCH [MAINTAINER]: build the package for ARCH from
+# /work/tree into /work/out, with MAINTAINER in control and changelog if
+# it is given.  The log of the tools goes to /work/out/build.log.
 container_build() {
-	local arch=$1
+	local arch=$1 maintainer=${2-}
 	local tree=/work/tree root=/work/root src=/work/src out=/work/out
 	local log=/work/out/build.log pkg=$tree/packaging/ubuntu
 	local version debver date epoch deb flags warnings f extra
@@ -89,6 +96,9 @@ container_build() {
 		[ -f "$pkg/$f" ] || die "no packaging/ubuntu/$f in the tree"
 		cp "$pkg/$f" "$src/debian/$f" || exit 1
 	done
+	if [ -n "$maintainer" ]; then
+		set_maintainer "$maintainer" "$src/debian"
+	fi
 	debver=$(cd "$src" && dpkg-parsechangelog -S Version) ||
 		die "cannot read packaging/ubuntu/changelog"
 	case $debver in
@@ -167,7 +177,7 @@ container_build() {
 	local doc=$root/usr/share/doc/$NAME
 	mkdir -p "$doc" || exit 1
 	cat "$pkg/copyright" "$tree/COPYING.eng" >"$doc/copyright" || exit 1
-	gzip -9n <"$pkg/changelog" >"$doc/changelog.Debian.gz" &&
+	gzip -9n <"$src/debian/changelog" >"$doc/changelog.Debian.gz" &&
 		gzip -9n <"$tree/history.txt" >"$doc/changelog.gz" &&
 		gzip -9n <"$tree/readme.txt" >"$doc/readme.txt.gz" || exit 1
 
@@ -219,16 +229,43 @@ container_build() {
 	fi
 }
 
+# set_maintainer MAINTAINER DIR: MAINTAINER in the Maintainer field of
+# DIR/control and in the trailer line of every entry of DIR/changelog
+# (" -- NAME <ADDRESS>  DATE"); the date stays.
+set_maintainer() {
+	local f
+	MAINTAINER=$1 awk '
+		/^Maintainer: / { $0 = "Maintainer: " ENVIRON["MAINTAINER"]; n++ }
+		{ print }
+		END { exit n != 1 }' "$2/control" >"$2/control.new" &&
+		mv "$2/control.new" "$2/control" ||
+		die "packaging/ubuntu/control has no single Maintainer field"
+	MAINTAINER=$1 awk '
+		/^ -- .*>  [A-Z][a-z][a-z], / {
+			i = index($0, ">  ")
+			$0 = " -- " ENVIRON["MAINTAINER"] substr($0, i + 1); n++
+		}
+		{ print }
+		END { exit n == 0 }' "$2/changelog" >"$2/changelog.new" &&
+		mv "$2/changelog.new" "$2/changelog" ||
+		die "packaging/ubuntu/changelog has no trailer line"
+	f=$(cd "$2/.." && dpkg-parsechangelog -S Maintainer) &&
+		[ "$f" = "$1" ] ||
+		die "the changelog has the maintainer '$f', not '$1'"
+	say "maintainer: $1"
+}
+
 container_main() {
 	local status
 
 	if [ "${ANGBAND_DEB_CONTAINER-}" != 1 ]; then
 		die "--in-container works only in the container of build-deb.sh"
 	fi
-	[ $# = 1 ] || die "--in-container needs the architecture"
+	[ $# = 1 ] || [ $# = 2 ] ||
+		die "--in-container needs the architecture (and the maintainer)"
 	# stdout carries the tar of /work/out; the messages go to stderr.
 	exec 3>&1 1>&2
-	(container_build "$1")
+	(container_build "$@")
 	status=$?
 	tar -C /work/out -cf - . >&3 || status=1
 	return "$status"
@@ -293,7 +330,8 @@ build_one() {
 	} | docker run --rm -i --init --platform "linux/$arch" \
 		--network none "$IMAGE:$arch" bash -c \
 		'mkdir -p /work && tar -xif - -C /work &&
-		exec bash /work/build-deb.sh --in-container "$1"' bash "$arch" |
+		exec bash /work/build-deb.sh --in-container "$@"' bash "$arch" \
+		${opt_maintainer:+"$opt_maintainer"} |
 		tar -xf - -C "$res"
 	pst=("${PIPESTATUS[@]}")
 	st=${pst[1]}
@@ -325,15 +363,17 @@ host_main() {
 	opt_rev=HEAD
 	opt_outdir=
 	opt_keep=
+	opt_maintainer=
 	while [ $# -gt 0 ]; do
 		case $1 in
 		-h | --help)
 			usage
 			exit 0
 			;;
-		--arch | --rev | --outdir | --keep)
+		--arch | --rev | --outdir | --keep | --maintainer)
 			[ $# -ge 2 ] || die "$1 needs an argument"
 			case $1 in
+			--maintainer) opt_maintainer=$2 ;;
 			--arch) opt_arches=$2 ;;
 			--rev) opt_rev=$2 ;;
 			--outdir) opt_outdir=$2 ;;
@@ -345,6 +385,7 @@ host_main() {
 		--rev=*) opt_rev=${1#--rev=} ;;
 		--outdir=*) opt_outdir=${1#--outdir=} ;;
 		--keep=*) opt_keep=${1#--keep=} ;;
+		--maintainer=*) opt_maintainer=${1#--maintainer=} ;;
 		*)
 			usage >&2
 			die "unknown argument $1"
@@ -356,6 +397,16 @@ host_main() {
 	all) opt_arches=$ARCHES ;;
 	arm64 | amd64) ;;
 	*) die "--arch must be arm64 or amd64: $opt_arches" ;;
+	esac
+	# The maintainer: "NAME <ADDRESS>" (Debian policy 5.6.2), without the
+	# characters that the other recipes of the release cannot take (see
+	# packaging/release/render.sh).
+	case $opt_maintainer in
+	"") ;;
+	*[\"\'\$\`\\]* | *[[:cntrl:]]*)
+		die "--maintainer: no quotes, \$, \`, \\ or control characters: $opt_maintainer" ;;
+	?*" <"?*@?*">") ;;
+	*) die "--maintainer must be \"NAME <ADDRESS>\": $opt_maintainer" ;;
 	esac
 
 	here=$(cd "$(dirname "$0")" && pwd) || exit 1

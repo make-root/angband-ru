@@ -4,7 +4,8 @@ This is the Russian translation of Angband 3.0.5 (3.0.5r), converted
 from KOI8-R to UTF-8.  It is built with `configure` and `make` as a
 terminal (curses) program, on macOS and on Linux; nothing else is
 supported (see "Unsupported ports").  How the game handles the
-character sets is described in `ENCODING.md`.
+character sets is described in `ENCODING.md`, and how to publish a
+release in `PUBLISHING.md`.
 
 Contents:
 
@@ -20,6 +21,7 @@ Contents:
 - The Fedora packages
 - The AUR package
 - The Homebrew formula
+- The release script
 - Compiler options
 - Text in the C sources
 - Unsupported ports
@@ -423,9 +425,13 @@ the `angband` package of Ubuntu, so both can be installed.
   `dpkg-shlibdeps` finds the dependencies of the program, `libc6 (>=
   2.34), libncursesw6 (>= 6), libtinfo6 (>= 6)`, and `dpkg-gencontrol`
   writes `DEBIAN/control` with them; `dpkg-deb --root-owner-group -Zxz`
-  builds the package, every file owned by root.  The Maintainer is a
-  placeholder address (`example.invalid`); put yours in both files
-  before you hand the packages on.
+  builds the package, every file owned by root.  The Maintainer in both
+  files is a placeholder address (`example.invalid`), which the files
+  in git keep: `--maintainer "NAME <ADDRESS>"` puts another one into
+  the copies of the files in the container (the `Maintainer` field and
+  the trailer line of every changelog entry, and so the
+  `changelog.Debian.gz` of the package), as `make-release.sh` does (see
+  "The release script").
 - **lintian** checks each package in the container (lintian 2.114 of
   22.04), and the build fails if it finds an error.  It leaves two
   warnings: `initial-upload-closes-no-bugs` (the changelog closes no
@@ -437,9 +443,9 @@ the `angband` package of Ubuntu, so both can be installed.
   of the original game).
 - **Options.**  `--arch ARCH` builds only `arm64` or `amd64`; `--rev
   REV` another git revision; `--outdir DIR` writes the packages into
-  `DIR` instead of `dist/`; `--keep DIR` keeps the logs (the build log
-  and the output of lintian for each architecture); `--help` lists
-  them.  The build takes under a minute natively and about four
+  `DIR` instead of `dist/`; `--maintainer` as above; `--keep DIR` keeps
+  the logs (the build log and the output of lintian for each
+  architecture); `--help` lists them.  The build takes under a minute natively and about four
   minutes under emulation, plus the images the first time (some ten
   minutes natively, twenty under emulation).
 
@@ -535,11 +541,11 @@ version of the game as `srcversion` for the tarball, the PKGBUILD as
 
 The recipes of the packages that users build from the published
 tarball, the `PKGBUILD` of the AUR package (see "The AUR package") and
-the formula of Homebrew (see "The Homebrew formula"), are templates in
-git: the address of the tarball, the home page and the maintainer are
-placeholders (`example.invalid`), and the SHA-256 of the tarball is not
-there (a file in the tarball cannot carry the checksum
-of the tarball).  `packaging/release/render.sh` writes the copies to
+the formula of Homebrew (see "The Homebrew formula"), and the spec file
+of the Fedora packages, are templates in git: the address of the
+tarball, the home page and the maintainer are placeholders
+(`example.invalid`), and the SHA-256 of the tarball is not there (a
+file in the tarball cannot carry the checksum of the tarball).  `packaging/release/render.sh` writes the copies to
 publish into `dist/release/`, from the top of the git repository:
 
 ```
@@ -574,15 +580,21 @@ packaging/release/render.sh \
   formula names no maintainer), and checks these lines and that the
   `version` of the formula is that of the tarball (and, if there is a
   `ruby`, its syntax); `homebrew-tap/` is the content of the git
-  repository of the tap.  The formula is rendered first and needs no
-  container.  `--outdir DIR` writes into `DIR` instead of
-  `dist/release/`.
+  repository of the tap.  And it writes
+  `dist/release/fedora/angband-ru.spec`, the spec file with the home
+  page in `URL`, the address in `Source0` and the maintainer in the
+  head line of each `%changelog` entry that has the placeholder (a `%`
+  in an address becomes `%%`); `build-rpm.sh --spec` builds with it
+  (see "The Fedora packages").  The formula and the spec file are
+  rendered first and need no container.  `--outdir DIR` writes into
+  `DIR` instead of `dist/release/`.
 - **The placeholders** are the defaults:
   `https://example.invalid/angband-ru/releases`,
   `https://example.invalid/angband-ru` and `angband-ru packagers
   <angband-ru@example.invalid>`.  Files rendered with them are for the
   tests (the script says so), not for publishing.  The values must not
-  contain quotes, `$`, `` ` `` or `\`, and the addresses no spaces.
+  contain quotes, `$`, `` ` `` or `\`, the addresses no spaces, and the
+  maintainer no `%` (RPM would take it for a macro).
 
 
 ## The Fedora packages
@@ -623,7 +635,11 @@ directory, `~/.angband/Angband-ru` (see "Installing the game").
   the name in `%changelog` are placeholders (`example.invalid`), and
   the script gives rpmbuild the Packager `angband-ru packagers
   <angband-ru@example.invalid>` (Fedora does not want a `Packager` tag
-  in the spec file).  rpmbuild needs only the tarball under the name at
+  in the spec file).  For a release, `--spec FILE` builds with the spec
+  file that `render.sh` writes with the real values (see "Rendering the
+  recipes"); the script checks that it is the spec file of the tarball
+  but for these lines.  `--maintainer "NAME <ADDRESS>"` gives another
+  Packager.  `make-release.sh` passes both (see "The release script").  rpmbuild needs only the tarball under the name at
   the end of `Source0`.  The spec runs `%configure --enable-user-dirs
   --with-libpath=/usr/share/angband-ru/lib`, with
   `--program-transform-name` for the name `angband-ru`: `%configure`
@@ -690,7 +706,8 @@ directory, `~/.angband/Angband-ru` (see "Installing the game").
   `angband-ru -h` lists the options), and `no-%check-section` (the game
   is interactive; `test-rpm.sh` plays it).
 - **Options.**  `--arch ARCH` builds only `aarch64` or `x86_64`; `--rev
-  REV` or `--tarball FILE` as above; `--fedora N` builds on Fedora N;
+  REV` or `--tarball FILE` as above; `--spec FILE` and `--maintainer`
+  as above; `--fedora N` builds on Fedora N;
   `--outdir DIR` writes the tarball and the packages into `DIR` instead
   of `dist/`; `--keep DIR` keeps the logs (the rpmbuild log, the output
   of rpmlint and the results of `configure` for each architecture) and
@@ -999,6 +1016,87 @@ commands need (`minitest`, RuboCop and others) into Homebrew's
 finds nothing in the formula but the address of the home page, which
 it cannot reach while it is the placeholder (`example.invalid`).  The
 build takes about 15 seconds.
+
+
+## The release script
+
+`packaging/release/make-release.sh` makes every file of a release from
+one git revision, with the address of the release, the home page and
+the maintainer, from the top of the git repository:
+
+```
+packaging/release/make-release.sh \
+    --url-base https://github.com/USER/angband-ru/releases/download \
+    --homepage https://github.com/USER/angband-ru \
+    --maintainer 'Your Name <you@example.org>'
+```
+
+`PUBLISHING.md` says what to do with the files.  The values are those
+of `render.sh` (see "Rendering the recipes"), and without them the
+placeholders: files made so are for tests, not for publishing (the
+script says so at the start and at the end).  `--rev REV` makes the
+release of another revision (`HEAD` by default); changes that are not
+committed are not in it.  The script runs these steps, each with the
+script of its section, and writes into `dist/` (`--outdir DIR`
+elsewhere):
+
+| Step | Script | Files |
+|---|---|---|
+| `tarball` | `make-tarball.sh --rev` | `angband-ru-3.0.5r-utf8.tar.gz` |
+| `render` | `render.sh --tarball` | `release/aur/PKGBUILD`, `.SRCINFO`, `release/homebrew-tap/Formula/angband-ru.rb`, `release/fedora/angband-ru.spec` |
+| `pkg` | `build-pkg.sh --rev` | `angband-ru-3.0.5r-utf8-macos-arm64.pkg` |
+| `deb-arm64`, `deb-amd64` | `build-deb.sh --arch --rev --maintainer` | `angband-ru_3.0.5r-utf8-1_arm64.deb`, `..._amd64.deb` |
+| `rpm-aarch64`, `rpm-x86_64` | `build-rpm.sh --arch --tarball --spec --maintainer` | `angband-ru-3.0.5r_utf8-1.fc44.aarch64.rpm`, `...x86_64.rpm`, and the `.src.rpm` of the native build |
+| `sums` | | `SHA256SUMS` |
+
+- **One revision.**  The `.pkg` and the `.deb` are built from the files
+  of the revision (`git archive`), the recipes and the `.rpm` from its
+  tarball, with the rendered spec file.  The maintainer goes into the
+  `.deb` (`Maintainer`, the changelog), the `.rpm` (`Packager`, the
+  changelog of the spec file) and the PKGBUILD (`# Maintainer:`); the
+  `.pkg` and the formula have no maintainer.  The templates in git keep
+  their placeholders.
+- **`SHA256SUMS`** lists the tarball and the packages, the files to
+  upload to the release, as `sha256sum` and `shasum -a 256` print them
+  (`shasum -a 256 -c SHA256SUMS` checks them).  The recipes in
+  `release/` are not in it: they are published elsewhere.  The script
+  says which files of packages in `dist/` are not of this release (for
+  example of an older version): they are not listed, and should be
+  deleted.
+- **Step by step.**  `--only STEPS` runs only these steps, `--skip
+  STEPS` all but these (a list separated by commas; the groups `deb`,
+  `rpm` and `packages` name several), `--skip-packages` is `--skip
+  packages`: the tarball, the recipes and `SHA256SUMS`, in about half a
+  minute.  The step `pkg` runs only on macOS on Apple silicon, the
+  others need Docker.  The build of the architecture of the Docker
+  machine comes first: the emulated RPM build compares its results of
+  `configure` with it.
+- **Resumable.**  The script keeps the state in `dist/.release/state`:
+  a step is done when it ran for the same inputs (the revision, and the
+  values that its files depend on) and its files are still there with
+  the same SHA-256.  A step that is done is not run again (`--force`
+  runs the chosen steps again), so after a failure (the emulated builds
+  fail now and then, see "The Fedora packages") the same command goes
+  on with the step that failed, and with another revision or other
+  values the steps run again.  A step that runs removes its old files
+  first, and `render` and the `rpm` steps need the step `tarball` done
+  (the `rpm` steps also `render`).  `--status` shows the state of every
+  step for the values given, and does nothing else.  The output of each
+  step is also in `dist/.release/logs/STEP.log`, and the logs that the
+  build scripts keep (`--keep`) are in `dist/.release/keep/STEP/`.  At
+  the end the script lists every step (built now, done before, not
+  chosen, failed) and, when all are done, the files to upload.
+- **Time.**  On Apple silicon about half an hour: the native packages
+  take a minute or less each, the emulated ones (amd64, x86_64) four
+  minutes or more, more with the tries again of the RPM build, and the
+  `.SRCINFO` is made in an emulated container too.
+
+To check a release, run the tests of the packages on its files, from
+the same revision (they compare the packages with the working tree):
+`packaging/macos/test-pkg.sh` (and a package of `build-pkg.sh --prefix`,
+see "The macOS package"), `packaging/ubuntu/test-deb.sh`,
+`packaging/fedora/test-rpm.sh` and `packaging/arch/test-arch.sh` on
+`dist/release/aur`.
 
 
 ## Compiler options

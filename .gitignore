@@ -42,6 +42,7 @@ Makefile
 # macOS Finder metadata.
 .DS_Store
 
-# Installer packages made by packaging/macos/build-pkg.sh and
-# packaging/ubuntu/build-deb.sh.
+# The release files made by the scripts in packaging/: the tarball, the
+# packages, the rendered recipes (dist/release/) and the state of
+# packaging/release/make-release.sh (dist/.release/).
 /dist/

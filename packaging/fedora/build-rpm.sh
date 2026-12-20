@@ -14,6 +14,16 @@
 #   --rev REV        make the tarball of this git revision (default HEAD)
 #   --tarball FILE   build from this release tarball instead
 #                    (angband-ru-<version>.tar.gz)
+#   --spec FILE      build with this spec file instead of the one in the
+#                    tarball: the spec rendered by packaging/release/
+#                    render.sh (fedora/angband-ru.spec), with the address
+#                    of the release in Source0 and URL and the maintainer
+#                    in the changelog; it must be the spec of the tarball
+#                    but for these lines
+#   --maintainer "NAME <ADDRESS>"
+#                    the Packager of the packages (default "angband-ru
+#                    packagers <angband-ru@example.invalid>", a
+#                    placeholder)
 #   --fedora N       build on Fedora N (default 44, the older of the two
 #                    releases that Fedora supports)
 #   --outdir DIR     write the tarball and the packages into DIR (default:
@@ -32,8 +42,9 @@
 # with packaging/release/make-tarball.sh, in the same directory as the
 # packages (dist/angband-ru-<version>.tar.gz, the same bytes every
 # time).  The spec file is the one in the tarball,
-# packaging/fedora/angband-ru.spec, so the packages are made only from
-# the tarball; changes that are not committed are not in them.
+# packaging/fedora/angband-ru.spec (or its rendered copy, --spec), so
+# the packages are made only from the tarball; changes that are not
+# committed are not in them.
 #
 # Docker must run (on macOS Colima is enough), with the containerd image
 # store (the default of Docker 29).  For every architecture the script
@@ -50,10 +61,9 @@
 #
 # In the container: rpmbuild -ba with the spec of the tarball (the
 # Fedora compiler flags, %configure --enable-user-dirs, make, make
-# install; find-debuginfo strips the program), the Packager
-# "angband-ru packagers <angband-ru@example.invalid>" (a placeholder),
-# then rpmlint on the spec file and the packages; the build fails on an
-# rpmlint error.  The source package is taken from the first
+# install; find-debuginfo strips the program), the Packager of
+# --maintainer, then rpmlint on the spec file and the packages; the
+# build fails on an rpmlint error.  The source package is taken from the first
 # architecture built; the debuginfo and debugsource packages that
 # rpmbuild makes are kept only with --keep.
 #
@@ -102,8 +112,13 @@ container_build() {
 	base=${tarball%.tar.gz}
 	cp "$in/$tarball" "$top/SOURCES/" || exit 1
 	spec=$top/SPECS/$NAME.spec
-	tar -xzOf "$in/$tarball" "$base/packaging/fedora/$NAME.spec" >"$spec" ||
-		die "$tarball has no $base/packaging/fedora/$NAME.spec"
+	if [ -f "$in/$NAME.spec" ]; then
+		say "the spec file of --spec (checked on the host against the tarball)"
+		cp "$in/$NAME.spec" "$spec" || exit 1
+	else
+		tar -xzOf "$in/$tarball" "$base/packaging/fedora/$NAME.spec" >"$spec" ||
+			die "$tarball has no $base/packaging/fedora/$NAME.spec"
+	fi
 
 	# The version: VERSION_LABEL in src/defines.h (task T6.2) is in the
 	# name of the tarball, and the Version of the spec is that with "_"
@@ -134,6 +149,8 @@ container_build() {
 	fi
 	say "rpmbuild -ba $NAME.spec ($NAME ${label//-/_}," \
 		"$(rpm --eval '%{?dist}' | sed 's/^\.//'), $arch)"
+	say "Source0: $src0"
+	say "Packager: $PACKAGER"
 	# rpmbuild runs up to three times natively, the second and third time
 	# with make -j1 (as in build-deb.sh), and up to six times under
 	# emulation, every time with make -j: the qemu 7.0 of Colima crashes
@@ -332,10 +349,11 @@ build_one() {
 	mkdir "$res" || exit 1
 	say "[$arch] rpmbuild in a container (for a foreign architecture" \
 		"through emulation, several minutes)"
-	# The input: the tarball, this script and the results of configure of
-	# the native build if it came first (see container_build), in one tar
-	# archive without directories: under emulation GNU tar cannot unpack
-	# a file below a directory (see tar_works).  COPYFILE_DISABLE and
+	# The input: the tarball, this script, the spec file of --spec and the
+	# results of configure of the native build if it came first (see
+	# container_build), in one tar archive without directories: under
+	# emulation GNU tar cannot unpack a file below a directory (see
+	# tar_works).  COPYFILE_DISABLE and
 	# --no-xattrs keep the tar of macOS from adding ._ files and extended
 	# attributes.
 	ref=()
@@ -346,7 +364,7 @@ build_one() {
 	fi
 	COPYFILE_DISABLE=1 tar --no-xattrs -cf - \
 		-C "$(dirname "$tarball")" "${tarball##*/}" -C "$here" build-rpm.sh \
-		"${ref[@]}" |
+		"${spec_in[@]}" "${ref[@]}" |
 		docker run --rm -i --init --platform "linux/$darch" \
 			--network none "$image" bash -c \
 			'mkdir -p /work/in && cd /work/in && tar -xf - &&
@@ -387,6 +405,31 @@ sha256() {
 	{ shasum -a 256 "$1" 2>/dev/null || sha256sum "$1"; } | awk '{ print $1 }'
 }
 
+# check_spec FILE: FILE, the spec of --spec, must be the spec file of the
+# tarball but for the lines that packaging/release/render.sh fills in
+# (URL, Source0 and the head lines of the changelog entries); then it
+# goes into the container as angband-ru.spec.
+check_spec() {
+	local base filter
+	base=${tarball##*/}
+	base=${base%.tar.gz}
+	filter='/^(URL|Source0):/ { print $1; next }
+		/^%changelog/ { c = 1 }
+		c && /^\* / { print "* (changelog entry)"; next }
+		{ print }'
+	tar -xzOf "$tarball" "$base/packaging/fedora/$NAME.spec" >"$WORK/spec.orig" ||
+		die "${tarball##*/} has no $base/packaging/fedora/$NAME.spec"
+	if ! diff <(awk "$filter" "$WORK/spec.orig") <(awk "$filter" "$1") \
+		>"$WORK/spec.diff"; then
+		sed 's/^/build-rpm:   /' "$WORK/spec.diff" >&2
+		die "--spec $1 is not the spec file of ${tarball##*/} (< tarball, > --spec)"
+	fi
+	mkdir "$WORK/spec" && cp "$1" "$WORK/spec/$NAME.spec" || exit 1
+	spec_in=(-C "$WORK/spec" "$NAME.spec")
+	say "the spec file $1, SHA-256 $(sha256 "$1")"
+	sed -n -E 's/^(URL|Source0):[[:space:]]*/build-rpm:   \1: /p' "$1"
+}
+
 host_main() {
 	local arch line
 	opt_arches=
@@ -396,6 +439,9 @@ host_main() {
 	opt_outdir=
 	opt_keep=
 	opt_ref=
+	opt_spec=
+	opt_maintainer=$PACKAGER
+	spec_in=()
 	srpm_done=
 	while [ $# -gt 0 ]; do
 		case $1 in
@@ -403,9 +449,12 @@ host_main() {
 			usage
 			exit 0
 			;;
-		--arch | --rev | --tarball | --fedora | --outdir | --keep | --configure-ref)
+		--arch | --rev | --tarball | --fedora | --outdir | --keep | --configure-ref | \
+			--spec | --maintainer)
 			[ $# -ge 2 ] || die "$1 needs an argument"
 			case $1 in
+			--spec) opt_spec=$2 ;;
+			--maintainer) opt_maintainer=$2 ;;
 			--configure-ref) opt_ref=$2 ;;
 			--arch) opt_arches=$2 ;;
 			--rev) opt_rev=$2 ;;
@@ -423,6 +472,8 @@ host_main() {
 		--outdir=*) opt_outdir=${1#--outdir=} ;;
 		--keep=*) opt_keep=${1#--keep=} ;;
 		--configure-ref=*) opt_ref=${1#--configure-ref=} ;;
+		--spec=*) opt_spec=${1#--spec=} ;;
+		--maintainer=*) opt_maintainer=${1#--maintainer=} ;;
 		*)
 			usage >&2
 			die "unknown argument $1"
@@ -441,6 +492,20 @@ host_main() {
 	esac
 	[ -z "$opt_rev" ] || [ -z "$opt_tarball" ] ||
 		die "--rev and --tarball do not go together"
+	# The Packager: "NAME <ADDRESS>", without the characters that the
+	# other recipes of the release cannot take (see
+	# packaging/release/render.sh).
+	case $opt_maintainer in
+	*[\"\'\$\`\\%]* | *[[:cntrl:]]*)
+		die "--maintainer: no quotes, %, \$, \`, \\ or control characters: $opt_maintainer" ;;
+	?*" <"?*@?*">") ;;
+	*) die "--maintainer must be \"NAME <ADDRESS>\": $opt_maintainer" ;;
+	esac
+	PACKAGER=$opt_maintainer
+	if [ -n "$opt_spec" ]; then
+		[ -f "$opt_spec" ] || die "no file $opt_spec"
+		opt_spec=$(cd "$(dirname "$opt_spec")" && pwd)/${opt_spec##*/}
+	fi
 
 	here=$(cd "$(dirname "$0")" && pwd) || exit 1
 	top=$(cd "$here/../.." && pwd) || exit 1
@@ -494,6 +559,7 @@ host_main() {
 		tarball=${line#*  }
 		[ -f "$tarball" ] || die "make-tarball.sh wrote no tarball"
 	fi
+	[ -z "$opt_spec" ] || check_spec "$opt_spec"
 	for arch in $opt_arches; do
 		build_one "$arch"
 	done

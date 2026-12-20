@@ -83,6 +83,12 @@ pkg=$(cd "$(dirname "$pkg")" && pwd)/$(basename "$pkg")
 if [ -n "$opt_keep" ] && { [ -e "$opt_keep" ] || [ -L "$opt_keep" ]; }; then
 	die "--keep $opt_keep already exists"
 fi
+# An absolute path: the script changes to the top of the tree below, so
+# a relative one would be taken from there (task T9.4).
+case $opt_keep in
+"" | /*) ;;
+*) opt_keep=$PWD/$opt_keep ;;
+esac
 
 top=$(cd "$(dirname "$0")/../.." && pwd) || exit 2
 cd "$top" || exit 2
